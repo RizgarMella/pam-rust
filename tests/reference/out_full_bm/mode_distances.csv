@@ -1,0 +1,33 @@
+mode,distance,trips
+bike,0 to 1 km,0
+bike,1 to 5 km,0
+bike,5 to 10 km,0
+bike,10 to 25 km,3
+bike,25 to 50 km,0
+bike,50 to 100 km,0
+bike,100 to 200 km,0
+bike,200+ km,0
+bus,0 to 1 km,0
+bus,1 to 5 km,0
+bus,5 to 10 km,0
+bus,10 to 25 km,6
+bus,25 to 50 km,0
+bus,50 to 100 km,0
+bus,100 to 200 km,0
+bus,200+ km,0
+car,0 to 1 km,0
+car,1 to 5 km,0
+car,5 to 10 km,0
+car,10 to 25 km,6
+car,25 to 50 km,0
+car,50 to 100 km,0
+car,100 to 200 km,0
+car,200+ km,0
+walk,0 to 1 km,0
+walk,1 to 5 km,6
+walk,5 to 10 km,0
+walk,10 to 25 km,3
+walk,25 to 50 km,0
+walk,50 to 100 km,0
+walk,100 to 200 km,0
+walk,200+ km,0

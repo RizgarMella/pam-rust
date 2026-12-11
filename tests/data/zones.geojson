@@ -1,0 +1,5 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"zone":"a","jobs":100.0,"schools":3.0},"geometry":{"type":"Polygon","coordinates":[[[0,0],[4000,0],[4000,4000],[0,4000],[0,0]]]}},
+{"type":"Feature","properties":{"zone":"b","jobs":400.0,"schools":1.0},"geometry":{"type":"Polygon","coordinates":[[[4000,0],[8000,0],[8000,4000],[4000,4000],[4000,0]]]}},
+{"type":"Feature","properties":{"zone":"c","jobs":50.0,"schools":2.0},"geometry":{"type":"MultiPolygon","coordinates":[[[[8000,5000],[12000,5000],[12000,9000],[8000,9000],[8000,5000]]],[[[13000,5000],[14000,5000],[14000,6000],[13000,6000],[13000,5000]]]]}}
+]}

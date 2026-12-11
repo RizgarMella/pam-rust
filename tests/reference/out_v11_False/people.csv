@@ -1,0 +1,4 @@
+pid,hid,freq,hzone,subpopulation,age,income,hasLicence
+p1,A,100,,rich,34,12.5,
+p2,A,100,,poor,,,false
+p3,p3,100,,rich,,,

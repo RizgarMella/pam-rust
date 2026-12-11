@@ -1,0 +1,37 @@
+Population Stats:
++--------------+--------------------+
+|         stat |       total        |
++--------------+--------------------+
+|          hhs |         9          |
+|      persons |         12         |
+| av_occupancy | 1.3333333333333333 |
++--------------+--------------------+
+
+Population Attributes:
+hid: {'A', 'B', 'nick'}
+subpopulation: {'poor', 'rich'}
+age: {'34', '51', '70', '8'}
+income: {'12.5'}
+hasLicence: {'True'}
+vehicles: {"{'car': 'chris_car'}"}
+note: {'likes "tea" & <cake>'}
+
+Activities:
++------------+-------+
+| activities | total |
++------------+-------+
+|  education |   3   |
+|       home |   21  |
+|       shop |   6   |
+|       work |   6   |
++------------+-------+
+
+Modes:
++-------+-------+
+| modes | total |
++-------+-------+
+|  bike |   3   |
+|   bus |   6   |
+|   car |   6   |
+|  walk |   9   |
++-------+-------+

@@ -1,0 +1,9 @@
+,pid,hid,freq,ozone,dzone,purp,origin activity,destination activity,mode,seq,tst,tet,duration
+0,chris,A,,,,work,home,work,car,1,1900-01-01 08:00:00,1900-01-01 08:04:52,0:04:52
+1,chris,A,,,,,work,home,car,2,1900-01-01 17:30:00,1900-01-01 17:37:34,0:07:34
+2,fatema,A,,,,work,home,work,bus,1,1900-01-01 07:30:00,1900-01-01 08:30:00,1:00:00
+3,fatema,A,,,,shop,work,shop,walk,2,1900-01-01 16:00:00,1900-01-01 16:20:00,0:20:00
+4,fatema,A,,,,home,shop,home,bike,3,1900-01-01 16:50:00,1900-01-01 17:40:00,0:50:00
+5,nick,nick,,,,education,home,education,walk,1,1900-01-01 08:30:00,1900-01-01 09:00:00,0:30:00
+6,nick,nick,,,,shop,education,shop,walk,2,1900-01-01 15:30:00,1900-01-01 16:00:00,0:30:00
+7,nick,nick,,,,home,shop,home,bus,3,1900-01-01 17:30:00,1900-01-01 19:00:00,1:30:00

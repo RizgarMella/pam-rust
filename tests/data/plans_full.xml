@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE population SYSTEM "http://www.matsim.org/files/dtd/population_v6.dtd">
+<population>
+	<person id="chris">
+		<attributes>
+			<attribute name="hid" class="java.lang.String">A</attribute>
+			<attribute name="subpopulation" class="java.lang.String">rich</attribute>
+			<attribute name="age" class="java.lang.Integer">34</attribute>
+			<attribute name="income" class="java.lang.Double">12.5</attribute>
+			<attribute name="hasLicence" class="java.lang.Boolean">true</attribute>
+			<attribute name="vehicles" class="org.matsim.vehicles.PersonVehicles">{"car":"chris_car"}</attribute>
+		</attributes>
+		<plan score="129.59" selected="yes">
+			<activity type="home" link="1-2" x="0.0" y="0.0" end_time="08:00:00"/>
+			<leg mode="car" dep_time="08:00:00" trav_time="00:04:52">
+				<attributes>
+					<attribute name="enterVehicleTime" class="java.lang.Double">28800.0</attribute>
+					<attribute name="routingMode" class="java.lang.String">car</attribute>
+				</attributes>
+				<route type="links" start_link="1-2" end_link="3-4" trav_time="00:04:52" distance="10100.0" vehicleRefId="chris_car">1-2 2-3 3-4</route>
+			</leg>
+			<activity type="work" link="3-4" x="10000.5" y="0.9" start_time="08:04:52" end_time="17:30:00"/>
+			<leg mode="car" dep_time="17:30:00" trav_time="00:07:34">
+				<attributes>
+					<attribute name="routingMode" class="java.lang.String">car</attribute>
+				</attributes>
+				<route type="links" start_link="3-4" end_link="1-2" trav_time="00:07:34" distance="10100.0" vehicleRefId="chris_car">3-4 4-3 3-2 2-1 1-2</route>
+			</leg>
+			<activity type="home" link="1-2" x="0.0" y="0.0"/>
+		</plan>
+		<plan score="100.5" selected="no">
+			<activity type="home" link="1-2" x="0.0" y="0.0" end_time="09:00:00"/>
+			<leg mode="walk" trav_time="01:00:00"/>
+			<activity type="work" link="3-4" x="10000.0" y="0.0" end_time="17:00:00"/>
+			<leg mode="walk" trav_time="01:00:00"/>
+			<activity type="home" link="1-2" x="0.0" y="0.0"/>
+		</plan>
+	</person>
+	<person id="fatema">
+		<attributes>
+			<attribute name="hid" class="java.lang.String">A</attribute>
+			<attribute name="subpopulation" class="java.lang.String">poor</attribute>
+			<attribute name="age" class="java.lang.Integer">51</attribute>
+			<attribute name="note" class="java.lang.String">likes "tea" &amp; &lt;cake&gt;</attribute>
+		</attributes>
+		<plan selected="yes" score="80.25">
+			<activity type="home" link="1-2" x="0.0" y="0.0" end_time="07:30:00"/>
+			<leg mode="walk" dep_time="07:30:00" trav_time="00:10:00">
+				<attributes>
+					<attribute name="routingMode" class="java.lang.String">pt</attribute>
+				</attributes>
+				<route type="generic" start_link="1-2" end_link="1-2" trav_time="00:10:00" distance="500.0"></route>
+			</leg>
+			<activity type="pt interaction" link="1-2" x="50.0" y="0.0" max_dur="00:00:00"/>
+			<leg mode="bus" dep_time="07:40:00" trav_time="00:43:42">
+				<attributes>
+					<attribute name="routingMode" class="java.lang.String">pt</attribute>
+				</attributes>
+				<route type="default_pt" start_link="1-2" end_link="3-4" trav_time="00:43:42" distance="10100.0">{"transitRouteId":"work_bound","boardingTime":"07:45:00","transitLineId":"city_line","accessFacilityId":"home_stop_out","egressFacilityId":"work_stop_in"}</route>
+			</leg>
+			<activity type="pt interaction" link="3-4" x="10050.0" y="0.0" max_dur="00:00:00"/>
+			<leg mode="walk" dep_time="08:23:42" trav_time="00:06:18">
+				<route type="generic" start_link="3-4" end_link="4-5" trav_time="00:06:18" distance="300.0"></route>
+			</leg>
+			<activity type="work" link="4-5" x="10300.0" y="100.0" end_time="16:00:00"/>
+			<leg mode="walk" dep_time="16:00:00" trav_time="00:20:00">
+				<route type="generic" start_link="4-5" end_link="5-6" trav_time="00:20:00" distance="1200.0"></route>
+			</leg>
+			<activity type="shop" link="5-6" x="11000.0" y="900.0" end_time="16:50:00"/>
+			<leg mode="bike" dep_time="16:50:00" trav_time="00:50:00">
+				<route type="generic" start_link="5-6" end_link="1-2" trav_time="00:50:00" distance="11500.0"></route>
+			</leg>
+			<activity type="home" link="1-2" x="0.0" y="0.0"/>
+		</plan>
+	</person>
+	<person id="nick">
+		<attributes>
+			<attribute name="subpopulation" class="java.lang.String">poor</attribute>
+			<attribute name="age" class="java.lang.Integer">8</attribute>
+		</attributes>
+		<plan selected="yes">
+			<activity type="home" x="20000.0" y="20000.0" end_time="08:30:00"/>
+			<leg mode="walk" trav_time="00:30:00"/>
+			<activity type="education" x="21000.0" y="21500.0" end_time="15:30:00"/>
+			<leg mode="walk" trav_time="00:30:00"/>
+			<activity type="shop" x="30000.0" y="30000.0" end_time="17:30:00"/>
+			<leg mode="bus" trav_time="01:30:00"/>
+			<activity type="home" x="20000.0" y="20000.0" end_time="25:10:00"/>
+			<leg mode="walk" trav_time="00:10:00"/>
+			<activity type="leisure" x="20100.0" y="20000.0"/>
+		</plan>
+	</person>
+	<person id="sarah">
+		<attributes>
+			<attribute name="hid" class="java.lang.String">B</attribute>
+			<attribute name="subpopulation" class="java.lang.String">rich</attribute>
+			<attribute name="age" class="java.lang.Integer">70</attribute>
+		</attributes>
+		<plan selected="yes">
+			<activity type="home" x="5000.0" y="5000.0" end_time="24:00:00"/>
+		</plan>
+	</person>
+</population>

@@ -1,0 +1,11 @@
+{
+"type": "FeatureCollection",
+"name": "households",
+"features": [
+{ "type": "Feature", "properties": { "hid": "0", "freq": 7, "hzone": null }, "geometry": { "type": "Point", "coordinates": [ 1041.0, 1003.0 ] } },
+{ "type": "Feature", "properties": { "hid": "1", "freq": 7, "hzone": null }, "geometry": { "type": "Point", "coordinates": [ 1041.0, 1003.0 ] } },
+{ "type": "Feature", "properties": { "hid": "2", "freq": 7, "hzone": null }, "geometry": { "type": "Point", "coordinates": [ 5045.0, 1515.5 ] } },
+{ "type": "Feature", "properties": { "hid": "10", "freq": 7, "hzone": null }, "geometry": { "type": "Point", "coordinates": [ 9048.25, 7024.0 ] } },
+{ "type": "Feature", "properties": { "hid": "11", "freq": 7, "hzone": null }, "geometry": { "type": "Point", "coordinates": [ 9048.25, 7024.0 ] } }
+]
+}

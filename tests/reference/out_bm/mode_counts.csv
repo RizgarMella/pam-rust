@@ -1,0 +1,5 @@
+mode,trips
+bike,2.0
+bus,40.0
+car,30.0
+walk,20.0

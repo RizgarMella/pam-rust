@@ -1,0 +1,11 @@
+pid,hid,seq,hzone,ozone,dzone,oact,dact,purp,mode,tst,tet,freq,start_loc,end_loc
+0,0,0,a,a,b,home,work,work,car,480,510,10,POINT (1000 1000),POINT (5000.5 1500)
+0,0,1,a,b,b,work,shop,shop,walk,720,730,10,POINT (5000.5 1500),POINT (5100 1600.25)
+0,0,2,a,b,a,shop,home,home,car,1020,1050,10,POINT (5100 1600.25),POINT (1000 1000)
+1,0,0,a,a,b,home,education,education,bus,500,540,20,POINT (1000 1000),POINT (4500 2000)
+1,0,1,a,b,a,education,home,home,bus,900,940,20,POINT (4500 2000),POINT (1000 1000)
+2,1,0,b,b,c,work,visit,visit,car,600,660,5,POINT (6000 3000),POINT (9000 7000)
+2,1,1,b,c,c,visit,shop,shop,walk,700,715,5,POINT (9000 7000),POINT (9100 7100)
+2,1,2,b,c,b,shop,home,home,car,800,860,5,POINT (9100 7100),POINT (6000 3000)
+3,1,0,b,b,a,home,work,work,bike,420,470,5,POINT (6000 3000),POINT (2000 2000)
+3,1,1,b,a,b,work,home,home,bike,1080,1500,5,POINT (2000 2000),POINT (6000 3000)

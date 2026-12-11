@@ -1,0 +1,37 @@
+mode,duration,trips
+bike,0 to 5 min,0.0
+bike,5 to 10 min,0.0
+bike,10 to 15 min,0.0
+bike,15 to 30 min,1.0
+bike,30 to 45 min,1.0
+bike,45 to 60 min,0.0
+bike,60 to 90 min,0.0
+bike,90 to 120 min,0.0
+bike,120+ min,0.0
+bus,0 to 5 min,0.0
+bus,5 to 10 min,0.0
+bus,10 to 15 min,0.0
+bus,15 to 30 min,0.0
+bus,30 to 45 min,40.0
+bus,45 to 60 min,0.0
+bus,60 to 90 min,0.0
+bus,90 to 120 min,0.0
+bus,120+ min,0.0
+car,0 to 5 min,0.0
+car,5 to 10 min,0.0
+car,10 to 15 min,0.0
+car,15 to 30 min,25.0
+car,30 to 45 min,5.0
+car,45 to 60 min,0.0
+car,60 to 90 min,0.0
+car,90 to 120 min,0.0
+car,120+ min,0.0
+walk,0 to 5 min,0.0
+walk,5 to 10 min,10.0
+walk,10 to 15 min,0.0
+walk,15 to 30 min,10.0
+walk,30 to 45 min,0.0
+walk,45 to 60 min,0.0
+walk,60 to 90 min,0.0
+walk,90 to 120 min,0.0
+walk,120+ min,0.0

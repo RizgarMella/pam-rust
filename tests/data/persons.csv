@@ -1,0 +1,6 @@
+pid,hid,age,gender,income,subpopulation,job
+0,0,30,m,1.5,rich,a & b
+1,0,8,f,0.0,poor,<x>
+2,1,45,f,3.25,rich,
+10,3,60,m,,poor,é
+11,3,61,f,2.0,poor,"q""uote"

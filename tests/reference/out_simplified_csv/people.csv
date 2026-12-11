@@ -1,0 +1,5 @@
+pid,hid,freq,hzone,subpopulation,age,income,hasLicence,vehicles,note
+chris,A,3,,rich,34,12.5,True,{'car': 'chris_car'},
+fatema,A,3,,poor,51,,,,"likes ""tea"" & <cake>"
+nick,nick,3,,poor,8,,,,
+sarah,B,3,,rich,70,,,,

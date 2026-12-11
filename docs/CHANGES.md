@@ -1,0 +1,249 @@
+# Versions 0.3 to 0.5: its own library, no longer a copy
+
+Up to version 0.2 this crate aimed to give the same output files as the
+Python package `cml-pam` 0.4.0, byte for byte, and carried code whose only
+job was to imitate Python. From 0.3 the aim is different:
+
+- **Keep what other programs rely on**: the file formats (MATSim plans,
+  vehicles and attributes xml, travel diary csv, benchmark and summary
+  tables) and the command line.
+- **Be numerically correct** rather than identical to Python.
+- **Be an ordinary Rust library**: explicit state, established libraries,
+  one way of doing each thing.
+
+This file lists what changed, what did not, and what was left alone and why.
+
+## 1. Results that changed, and why
+
+Each of these makes results differ from version 0.2 and from the Python
+package. Section 4 says how the changes were checked.
+
+| What | Before | Now | Why |
+| --- | --- | --- | --- |
+| Random numbers | Python's generator and its streams | A ChaCha generator from the `rand` family | A seed still gives repeatable results, but not Python's |
+| Seeded sampling | With a seed, every household got the same random draw, so a 30% sample with a seed kept all households or none | One stream runs across the households | The old behaviour was an accident of reseeding before every draw |
+| Seeded point samplers | With a seed, the same point every time for a zone | A sampler owns one stream | As above |
+| Sample weights | 1 / sample size cut to a whole number (3 for a 30% sample) | Exact (3.33…) unless it is whole | Cutting lost up to a third of the population's weight |
+| Coordinates | Cut to whole units when reading MATSim plans | Kept as written | Cutting moved points by up to a unit, which is destructive in degrees and changed distance bands at their edges |
+| Household id 0 | Treated as "no household": each person became their own household | A household like any other | 0 is a valid id |
+| Household ids | The number 1 and the text "1" were different households | Ids are text; they are the same household | One rule for ids |
+| Snapping | Overwrote each person's household attribute with their person id | Leaves attributes alone | The overwrite destroyed information |
+| Missing decimals in xml | `nan` | `NaN` | The form MATSim (Java) reads |
+| Decimals in csv and xml | Python's form (`1e-05`, `1e+16`) | Shortest exact form (`1e-5`, `1e16`) | Same numbers; both forms are read by pandas, Java and Rust |
+| Weighted totals | Added as pandas does | Added with a correction for lost digits everywhere | 93.42 rather than 93.42000000000002 |
+| Activity inference | Visited activities in the order of Python's sets | Visited in plan order | Same in most plans; where a person visits one place several times the labels can differ |
+| Fitting (IPF) | Ran all iterations if the first check failed | Stops when converged | The old loop never rechecked |
+| Jitter | The latest end of an activity ignored what follows it | Leaves room for later legs and minimum durations | The allowance was computed wrongly |
+| `--in_memory` sample messages | Counted households | Counts people, as the streamed path does | Consistency |
+
+Not changed: plan parsing and writing, cropping, policies' effects once a
+household is chosen, scoring, benchmarks' structure, summaries' contents,
+exact duration arithmetic, and every file layout.
+
+## 2. Design changes
+
+**A pipeline.** `pam::pipeline` reads households from a `HouseholdSource`,
+passes them through `Step`s (`Crop`, `Sample`, `WipeLinks`, `Snap`) and
+hands them to a sink. The source decides whether to stream, regroup on
+disk or hold the population in memory; steps and sinks do not know which.
+Every command is now a few lines on top of this, where each used to have
+one branch for streaming and another for memory.
+
+**A new command.** `pam chain` runs crop, sample, wipe links and snap in
+one pass with no files in between. It gives the same output as running the
+commands one after another.
+
+**Explicit random state.** There is no shared generator. Functions that
+draw take a `&mut Random`; samplers, planners and choice models own one.
+`Random::seeded(n)` repeats; `Random::unseeded()` does not.
+
+**Plain household ids, plain sets, plain number text.** The emulations of
+Python's set order, float printing and id typing are gone.
+
+**Errors** are named for what went wrong (`NotFound`, `InvalidValue`,
+`InvalidInput`, `OutOfRange`…) rather than after Python exceptions.
+
+## 3. Libraries now used in place of hand-written code
+
+| Was hand-written | Now |
+| --- | --- |
+| Mersenne Twister and Python's sampling routines (425 lines) | `rand`, `rand_chacha` |
+| k-d tree for nearest link | `rstar` |
+| Thread handling | `rayon` |
+| Edit distance | `rapidfuzz` |
+| Eigenvalues for clustering | `nalgebra` (0.4) |
+| N-dimensional array for fitting | `ndarray` (0.4) |
+| WKB geometry reading and writing | `wkb` |
+| Error boilerplate | `thiserror` |
+| Temporary folders | `tempfile` |
+| Messages printed straight to the terminal | `log` (the command line installs a printer; a program using the library chooses its own) |
+| Python float printing (100 lines) | the standard library |
+| CPython set emulation (250 lines) | the standard library |
+
+Kept on purpose:
+
+- **Streaming xml reading and writing, and string interning.** The memory
+  footprint depends on them.
+- **Finished files replace their target only when complete.** `tempfile`
+  would create them readable only by their owner.
+- **The diary table reader.** Attribute columns are not known in advance,
+  so rows cannot be a fixed struct; a column table with type inference is
+  the right shape, and a data frame library would be far heavier.
+- **DTD validation.** No established Rust library was found for it.
+
+## 4. How the changes were checked
+
+- Before any result was changed, the library swaps were checked against
+  the Python package's saved outputs for 1,100 random populations: every
+  file identical.
+- Each result-changing step was then measured against those same saved
+  outputs, and the files that changed were inspected until every kind of
+  difference was explained by a row of the table in section 1. On the
+  fixed fixtures, the xml outputs differ from the Python package's only in
+  coordinates and `NaN` once random steps are set aside.
+- The pipeline rewrite was checked by running every command on grouped,
+  scattered and version 11 inputs before and after: identical output
+  files, apart from the snapping change above.
+- `pam chain` gives the same file as crop, then sample, then wipe.
+- The stored reference outputs in `tests/reference` are now this crate's
+  own. `cargo test` compares against them, so any future change to an
+  output shows up.
+
+What this does not establish: that the new random sampling is
+statistically right beyond the checks in `src/random.rs` (a seed repeats;
+weights give the right shares). Sample a population and compare its totals
+before relying on it.
+
+## 5. Version 0.4: the rest of the plan
+
+Nothing in this version changes an existing output file: every command
+gives identical files to version 0.3 on grouped, scattered and version 11
+inputs.
+
+**One way in and out for every format** (`pam::formats`). MATSim plans,
+saved populations (`.jsonl`) and travel diaries (`.csv`) are opened as the
+same kind of source and written through the same kind of sink, chosen by
+file name. So:
+
+- `pam convert IN OUT` copies a population between any two formats. A
+  round trip from MATSim plans through the save format and back gives the
+  same plans.
+- Every command reads a saved population in place of MATSim plans, and
+  `combine`, `chain`, the wipe commands and `convert` write whichever
+  format the output name asks for.
+- A diary that places trips only by zone cannot become MATSim plans,
+  which need a point or link for every activity; the error says so. It
+  can be saved or written back as tables.
+
+**User-defined benchmarks.** `pam report benchmarks ... --by
+purpose,departure_hour` adds a table of trips counted by any combination
+of mode, purpose, departure_hour, arrival_hour, distance and duration
+(`BenchmarkSet::add_benchmark` in the library).
+
+**One summary implementation.** The functions that summarise a whole
+population used to repeat the logic of the streaming `SummaryBuilder`.
+They are now thin wrappers over it.
+
+**More libraries.** `nalgebra` replaces the hand-written eigenvalue
+routine in clustering (cluster labels unchanged on the reference inputs),
+and `ndarray` replaces the hand-written array in fitting (results equal
+to within 1e-12).
+
+## 6. Version 0.5: reach, scale and trust
+
+No existing output file changes in this version either: every command
+gives identical files to version 0.4 on grouped, scattered and version 11
+inputs, with one thread or several.
+
+### Reach
+
+- **Run files** (`pam run scenario.toml`, `pam::runfile`). One file holds a
+  whole run: the input, the steps in order, the output and the reports.
+  Policies can now be applied without writing code. A seed in the file
+  gives each random step its own repeatable stream. Unknown settings are
+  refused, so a misspelt one is not silently ignored.
+- **Python** (`python/`, module `pam_rust`). The commands as functions, a
+  callback that streams households as dicts, and a small in-memory
+  `Population`. Built with `maturin`; one wheel serves every Python from
+  3.9. Its tests run against the installed wheel.
+- **Packaging.** The package is now `pam-rust` (the name `pam` is taken on
+  crates.io by an unrelated library); the library is still `pam` in code
+  and the program is still `pam`. `cargo publish --dry-run` passes. A
+  release workflow builds the program for Linux, macOS and Windows and the
+  Python wheels when a version tag is pushed. It has not been run: it
+  needs the repository on GitHub.
+
+### Scale
+
+- **Every core.** Plans are cut into person elements with a plain byte
+  scan, parsed in batches on several threads, and delivered in file
+  order; writing turns households into xml in batches the same way. On
+  two cores commands are about a third faster; the gain grows with cores
+  until reading the file itself is the limit. Each thread adds about 3 MB.
+- **Regrouping holds nothing per household.** It used to keep a table of
+  every household id (about 17 bytes each, so over 1 GB at 60 million
+  households). It now sorts on disk in three passes, and the check for
+  scattered households spills to disk beyond four million households.
+  Measured with 32 MB chunks: 1 million scattered people, 48 MB (it was
+  86 MB); 9 million, 48 MB, in 15 minutes. A chunk that turns out bigger
+  than expected (a compressed input expanding more than the estimate) is
+  split again before it is loaded.
+- **Parquet tables** (`pam convert plans.xml tables.parquet`, the `parquet`
+  feature): households, people, activities and legs as four Parquet files
+  for DuckDB, pandas, polars, R or Spark, written as the population
+  streams through.
+
+The 9 million person run found a defect that no smaller test had: the
+new reader kept the white space between people, a byte or two each, and
+stopped with an error after about four million people. It is fixed and
+has a test.
+
+### Trust
+
+- **`pam check`** (`pam::check`): see the README.
+- **Statistical tests** (`tests/statistics.rs`): uniform draws are uniform
+  and uncorrelated; positions, weighted positions and shuffles have the
+  right shares; rounding a weight at random keeps its average; a sample
+  keeps the population's total weight, for five combinations of weight
+  and sample size; different seeds give unrelated samples; a policy
+  reaches the share of people it should. All within five standard
+  deviations, with fixed seeds.
+- **Threads against one thread**: 300 damaged files (3,000 in the long
+  run) must read identically, or fail identically, on four threads and on
+  one.
+  The 3,000 file run found two files the threaded reader refused and the
+  plain one read: a file ending at the last byte of a person's end tag,
+  and a person inside a person. Both now read the same and have tests.
+- **Continuous testing**: `.github/workflows/ci.yml` runs the tests on
+  Linux, macOS and Windows, the lints, the docs, a long damaged-input run,
+  and `tools/perf_check.sh`, which fails if a command exceeds a memory or
+  time limit. The script passes here; the workflow itself has not been run.
+- **Benchmarks**: `tools/benchmark/run.py` generates populations and
+  measures both this crate and the Python package. Results are in
+  [BENCHMARKS.md](BENCHMARKS.md).
+
+### Also
+
+- `examples/make_population.rs` makes synthetic populations (households
+  of one to five, plausible days, routes on a grid network, optionally
+  scattered), the same for a given seed.
+- Run files take several MATSim inputs (`paths = [...]`).
+
+## 7. Considered and left as they are
+
+- **Terminal tables.** The summary's boxed table is 50 lines with a
+  particular centring rule. `tabled` centres differently, so swapping
+  would shift cells by a space for no gain in capability.
+- **Plots.** Moving about 1,270 lines of SVG drawing to `plotters` is a
+  rewrite of every plot, and its results need looking at by eye, plot by
+  plot. That is a piece of work of its own, not a swap.
+- **The choice expression language** (`planner/expr.rs`, about 1,050
+  lines) still reads Python-style expressions such as
+  `np.exp(od['time', 'car'])`, because existing model configurations are
+  written that way. Closures can be used in place of expressions.
+- **The diary table reader**, for the reason in section 3.
+- Summaries still print sets of attribute values as `{'a', 'b'}`.
+
+`tools/python_audit` holds the scripts that compare outputs with the
+Python package. They are an audit tool now, not a test: random outputs and
+the rows of section 1 will differ.

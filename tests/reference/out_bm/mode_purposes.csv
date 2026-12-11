@@ -1,0 +1,9 @@
+mode,purpose,trips
+bike,home,1.0
+bike,visit,1.0
+bus,education,20.0
+bus,home,20.0
+car,home,15.0
+car,work,15.0
+walk,shop,15.0
+walk,work,5.0

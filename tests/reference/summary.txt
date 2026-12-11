@@ -1,0 +1,54 @@
+Population Stats:
++--------------+-------+-----+-----+
+|         stat | total |  m  |  f  |
++--------------+-------+-----+-----+
+|          hhs |   35  |  14 |  21 |
+|      persons |   35  |  14 |  21 |
+| av_occupancy |  1.0  | 1.0 | 1.0 |
++--------------+-------+-----+-----+
+
+Population Attributes:
+age: {'30', '45', '60', '61', '8'}
+gender: {'f', 'm'}
+income: {'0.0', '1.5', '2.0', '3.25', 'NaN'}
+subpopulation: {'poor', 'rich'}
+job: {'<x>', 'NaN', 'a & b', 'q"uote', 'é'}
+hzone: {'a', 'b', 'c'}
+hid: {'0', '1', '10', '11', '2'}
+
+Attribute: m
+age: {'30', '60'}
+income: {'1.5', 'NaN'}
+subpopulation: {'poor', 'rich'}
+job: {'a & b', 'é'}
+hzone: {'a', 'c'}
+hid: {'0', '10'}
+
+Attribute: f
+age: {'45', '61', '8'}
+income: {'0.0', '2.0', '3.25'}
+subpopulation: {'poor', 'rich'}
+job: {'<x>', 'NaN', 'q"uote'}
+hzone: {'a', 'b', 'c'}
+hid: {'1', '11', '2'}
+
+Activities:
++------------+-------+----+----+
+| activities | total | m  | f  |
++------------+-------+----+----+
+|  education |   7   | 0  | 7  |
+|       home |   63  | 28 | 35 |
+|       shop |   14  | 7  | 7  |
+|      visit |   7   | 7  | 0  |
+|       work |   21  | 7  | 14 |
++------------+-------+----+----+
+
+Modes:
++-------+-------+----+----+
+| modes | total | m  | f  |
++-------+-------+----+----+
+|  bike |   14  | 14 | 0  |
+|   bus |   14  | 0  | 14 |
+|   car |   28  | 14 | 14 |
+|  walk |   21  | 7  | 14 |
++-------+-------+----+----+

@@ -1,0 +1,5 @@
+pid,hid,freq,hzone,subpopulation,age,income,hasLicence,note
+chris,A,100,,rich,34,12.5,True,
+fatema,A,100,,poor,51,,,"likes ""tea"" & <cake>"
+nick,nick,100,,poor,8,,,
+sarah,B,100,,rich,70,,,

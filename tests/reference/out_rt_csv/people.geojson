@@ -1,0 +1,11 @@
+{
+"type": "FeatureCollection",
+"name": "people",
+"features": [
+{ "type": "Feature", "properties": { "pid": "0", "hid": "0", "freq": 7, "hzone": "a", "age": 30, "gender": "m", "income": 1.5, "subpopulation": "rich", "job": "a & b" }, "geometry": { "type": "Point", "coordinates": [ 1041.0, 1003.0 ] } },
+{ "type": "Feature", "properties": { "pid": "1", "hid": "1", "freq": 7, "hzone": "a", "age": 8, "gender": "f", "income": 0.0, "subpopulation": "poor", "job": "<x>" }, "geometry": { "type": "Point", "coordinates": [ 1041.0, 1003.0 ] } },
+{ "type": "Feature", "properties": { "pid": "2", "hid": "2", "freq": 7, "hzone": "b", "age": 45, "gender": "f", "income": 3.25, "subpopulation": "rich", "job": null }, "geometry": { "type": "Point", "coordinates": [ 5045.0, 1515.5 ] } },
+{ "type": "Feature", "properties": { "pid": "10", "hid": "10", "freq": 7, "hzone": "c", "age": 60, "gender": "m", "income": null, "subpopulation": "poor", "job": "é" }, "geometry": { "type": "Point", "coordinates": [ 9048.25, 7024.0 ] } },
+{ "type": "Feature", "properties": { "pid": "11", "hid": "11", "freq": 7, "hzone": "c", "age": 61, "gender": "f", "income": 2.0, "subpopulation": "poor", "job": "q\"uote" }, "geometry": { "type": "Point", "coordinates": [ 9048.25, 7024.0 ] } }
+]
+}

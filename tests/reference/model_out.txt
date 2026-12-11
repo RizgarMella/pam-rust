@@ -1,0 +1,826 @@
+## policy a 1
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car shop Leg(mode:car, area:POINT (1041 1003) --> POINT (5043 1509.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:08:30:00 --> 13:20:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:13:20:00 --> 13:50:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:13:50:00 --> 00:00:00, duration:10:10:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (1046 1018), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (1046 1018) --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy a 2
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (1041 1003) --> POINT (5042 1506.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (5042 1506.5), time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (5042 1506.5) --> POINT (5043 1509.5), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (1046 1018), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (1046 1018) --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy b 1
+0 0 None
+   home None None Activity(act:home, location:a, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+0 1 None
+   home None None Activity(act:home, location:a, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+1 2 None
+   home None None Activity(act:home, location:b, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy b 2
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (1041 1003) --> POINT (5042 1506.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (5042 1506.5), time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (5042 1506.5) --> POINT (5043 1509.5), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (1046 1018), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (1046 1018) --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy c 1
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (1041 1003) --> POINT (5042 1506.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (5042 1506.5), time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (5042 1506.5) --> POINT (5043 1509.5), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 None
+   home None None Activity(act:home, location:a, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (1046 1018), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (1046 1018) --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 None
+   home None None Activity(act:home, location:c, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+3 11 None
+   home None None Activity(act:home, location:c, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy c 2
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (1041 1003) --> POINT (5042 1506.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (5042 1506.5), time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (5042 1506.5) --> POINT (5043 1509.5), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (1046 1018), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (1046 1018) --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:c, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy d 1
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel walk work Leg(mode:walk, area:POINT (1041 1003) --> a, time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:a, time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:a --> a, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:a, time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel walk home Leg(mode:walk, area:a --> POINT (1041 1003), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel walk work Leg(mode:walk, area:POINT (5045 1515.5) --> b, time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:b, time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:b --> b, time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:b, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:b --> b, time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:b, time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel walk home Leg(mode:walk, area:b --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy d 2
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel walk work Leg(mode:walk, area:POINT (1041 1003) --> a, time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:a, time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:a --> a, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:a, time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel walk home Leg(mode:walk, area:a --> POINT (1041 1003), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel walk work Leg(mode:walk, area:POINT (5045 1515.5) --> b, time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:b, time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:b --> b, time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:b, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:b --> b, time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:b, time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel walk home Leg(mode:walk, area:b --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy e 1
+0 0 None
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk home Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (5045 1515.5), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:12:30:00 --> 00:00:00, duration:11:30:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy e 2
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car shop Leg(mode:car, area:POINT (1041 1003) --> POINT (5043 1509.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:08:30:00 --> 13:20:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:13:20:00 --> 13:50:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:13:50:00 --> 00:00:00, duration:10:10:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 None
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy f 1
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car shop Leg(mode:car, area:POINT (1041 1003) --> POINT (5043 1509.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:08:30:00 --> 13:20:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:13:20:00 --> 13:50:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:13:50:00 --> 00:00:00, duration:10:10:00)
+0 1 None
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car shop Leg(mode:car, area:POINT (5045 1515.5) --> POINT (9047.25 7021), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:07:30:00 --> 07:40:00, duration:0:10:00)
+   travel walk home Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (5045 1515.5), time:07:40:00 --> 08:00:00, duration:0:20:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:08:00:00 --> 00:00:00, duration:16:00:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy f 2
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car shop Leg(mode:car, area:POINT (1041 1003) --> POINT (5043 1509.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:08:30:00 --> 13:20:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:13:20:00 --> 13:50:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:13:50:00 --> 00:00:00, duration:10:10:00)
+0 1 None
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car shop Leg(mode:car, area:POINT (5045 1515.5) --> POINT (9047.25 7021), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:07:30:00 --> 07:40:00, duration:0:10:00)
+   travel walk home Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (5045 1515.5), time:07:40:00 --> 08:00:00, duration:0:20:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:08:00:00 --> 00:00:00, duration:16:00:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy h 1
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car shop Leg(mode:car, area:POINT (1041 1003) --> POINT (5043 1509.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:08:30:00 --> 13:20:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:13:20:00 --> 13:50:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:13:50:00 --> 00:00:00, duration:10:10:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk home Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (5045 1515.5), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:12:30:00 --> 00:00:00, duration:11:30:00)
+3 10 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy h 2
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (1041 1003) --> POINT (5042 1506.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (5042 1506.5), time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (5042 1506.5) --> POINT (5043 1509.5), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 None
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## policy shared
+0 0 None
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+0 1 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (1041 1003) --> POINT (5042 1506.5), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (5042 1506.5), time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (5042 1506.5) --> POINT (5043 1509.5), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5043 1509.5) --> POINT (1041 1003), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:17:30:00 --> 00:00:00, duration:6:30:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (1046 1018), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (1046 1018) --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## mode_shift
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 03:26:54, duration:3:26:54)
+   travel walk work Leg(mode:walk, area:POINT (1041 1003) --> POINT (5042 1506.5), time:03:26:54 --> 08:04:24, duration:4:37:30)
+   work None None Activity(act:work, location:POINT (5042 1506.5), time:08:04:24 --> 11:34:24, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (5042 1506.5) --> POINT (5043 1509.5), time:11:34:24 --> 11:44:24, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (5043 1509.5), time:11:44:24 --> 16:34:24, duration:4:50:00)
+   travel walk home Leg(mode:walk, area:POINT (5043 1509.5) --> POINT (1041 1003), time:16:34:24 --> 21:11:54, duration:4:37:30)
+   home None None Activity(act:home, location:POINT (1041 1003), time:21:11:54 --> 00:00:00, duration:2:48:06)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1041 1003), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1041 1003) --> POINT (5094 1512.5), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (5094 1512.5), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (5094 1512.5) --> POINT (1041 1003), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1041 1003), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5045 1515.5) --> POINT (1046 1018), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (1046 1018) --> POINT (9047.25 7021), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9047.25 7021), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (9047.25 7021) --> POINT (1046 1018), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (1046 1018), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (1046 1018) --> POINT (5045 1515.5), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5045 1515.5), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9048.25 7024) --> POINT (1059 1027), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (1059 1027), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (1059 1027) --> POINT (9048.25 7024), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9048.25 7024), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## scoring
+chris 62.420348760064286 134.0275709822865 -60.60722222222222 0 37.420348760064286
+  act 42.80651221621216 0.0
+  leg -30.28111111111111
+  act 49.031092958299986 -5.811111111111114
+  leg -30.32611111111111
+  act 26.44582565713583 0.0
+fatema 44.45038084426233 108.63871417759566 -64.18833333333333 0 19.450380844262327
+  act 38.15973869430704 0.0
+  leg -20.5
+  leg -2.373333333333333
+  leg -20.315
+  act 23.40215098539658 -25.0
+  leg -21.0
+  act 3.0 0.0
+  leg 0.0
+  act 25.986242931143792 0.0
+nick 42.91498847047532 110.41498847047532 -67.5 0 17.914988470475322
+  act 47.17148498699548 0.0
+  leg -21.5
+  act 38.88153747624731 0.0
+  leg -21.5
+  act 6.29583686600433 0.0
+  leg -4.0
+  act 24.06612914122819 0.0
+  leg -20.5
+  act -6.0 0.0
+sarah 121.90659700031607 121.90659700031607 0 0 96.90659700031607
+  act 121.90659700031607 0.0
+## jitter
+A chris 100
+   home None None Activity(act:home, location:POINT (0 0), time:00:00:00 --> 08:07:22, duration:8:07:22)
+   travel car work Leg(mode:car, area:POINT (0 0) --> POINT (10000.5 0.9), time:08:07:22 --> 08:12:14, duration:0:04:52)
+   work None None Activity(act:work, location:POINT (10000.5 0.9), time:08:12:14 --> 17:09:17.200000, duration:8:57:03.200000)
+   travel car None Leg(mode:car, area:POINT (10000.5 0.9) --> POINT (0 0), time:17:09:17.200000 --> 17:16:51.200000, duration:0:07:34)
+   home None None Activity(act:home, location:POINT (0 0), time:17:16:51.200000 --> 00:00:00, duration:6:43:08.800000)
+A fatema 100
+   home None None Activity(act:home, location:POINT (0 0), time:00:00:00 --> 07:19:22, duration:7:19:22)
+   travel walk work Leg(mode:walk, area:POINT (0 0) --> POINT (50 0), time:07:19:22 --> 07:29:22, duration:0:10:00)
+   pt interaction None None Activity(act:pt interaction, location:POINT (50 0), time:07:29:22 --> 07:36:37, duration:0:07:15)
+   travel bus work Leg(mode:bus, area:POINT (50 0) --> POINT (10050 0), time:07:36:37 --> 08:20:19, duration:0:43:42)
+   pt interaction None None Activity(act:pt interaction, location:POINT (10050 0), time:08:20:19 --> 08:40:39, duration:0:20:20)
+   travel walk work Leg(mode:walk, area:POINT (10050 0) --> POINT (10300 100), time:08:40:39 --> 08:46:57, duration:0:06:18)
+   work None None Activity(act:work, location:POINT (10300 100), time:08:46:57 --> 16:30:40.428571, duration:7:43:43.428571)
+   travel walk shop Leg(mode:walk, area:POINT (10300 100) --> POINT (11000 900), time:16:30:40.428571 --> 16:50:40.428571, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (11000 900), time:16:50:40.428571 --> 17:04:23.428571, duration:0:13:43)
+   travel bike None Leg(mode:bike, area:POINT (11000 900) --> POINT (0 0), time:17:04:23.428571 --> 17:54:23.428571, duration:0:50:00)
+   home None None Activity(act:home, location:POINT (0 0), time:17:54:23.428571 --> 00:00:00, duration:6:05:36.571429)
+nick nick 100
+   home None None Activity(act:home, location:POINT (20000 20000), time:00:00:00 --> 08:13:08, duration:8:13:08)
+   travel walk education Leg(mode:walk, area:POINT (20000 20000) --> POINT (21000 21500), time:08:13:08 --> 08:43:08, duration:0:30:00)
+   education None None Activity(act:education, location:POINT (21000 21500), time:08:43:08 --> 15:04:06.888889, duration:6:20:58.888889)
+   travel walk shop Leg(mode:walk, area:POINT (21000 21500) --> POINT (30000 30000), time:15:04:06.888889 --> 15:34:06.888889, duration:0:30:00)
+   shop None None Activity(act:shop, location:POINT (30000 30000), time:15:34:06.888889 --> 16:56:27.634921, duration:1:22:20.746032)
+   travel bus home Leg(mode:bus, area:POINT (30000 30000) --> POINT (20000 20000), time:16:56:27.634921 --> 18:26:27.634921, duration:1:30:00)
+   home None None Activity(act:home, location:POINT (20000 20000), time:18:26:27.634921 --> 19:15:34.580953, duration:1 day, 0:49:06.946032)
+   travel walk None Leg(mode:walk, area:POINT (20000 20000) --> POINT (20100 20000), time:19:15:34.580953 --> 19:25:34.580953, duration:0:10:00)
+   leisure None None Activity(act:leisure, location:POINT (20100 20000), time:19:25:34.580953 --> 00:00:00, duration:-1 day, 4:34:25.419047)
+B sarah 100
+   home None None Activity(act:home, location:POINT (5000 5000), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## sample ['A-0', 'A-1', 'A-2', 'A-3', 'A-4', 'A-5', 'A-6', 'A-7', 'A-8', 'A-9', 'A-10', 'A-11', 'A-12', 'A-13', 'A-14', 'A-15', 'A-16', 'A-17', 'A-18', 'A-19', 'A-20', 'A-21', 'A-22', 'A-23', 'A-24', 'A-25', 'A-26', 'A-27', 'A-28', 'A-29', 'A-30', 'A-31', 'A-32', 'A-33', 'A-34', 'A-35', 'A-36', 'nick-0', 'nick-1', 'nick-2', 'nick-3', 'nick-4', 'nick-5', 'nick-6', 'nick-7', 'nick-8', 'nick-9', 'nick-10', 'nick-11', 'nick-12', 'nick-13', 'nick-14', 'nick-15', 'nick-16', 'nick-17', 'nick-18', 'nick-19', 'nick-20', 'nick-21', 'nick-22', 'nick-23', 'nick-24', 'nick-25', 'nick-26', 'nick-27', 'nick-28', 'nick-29', 'nick-30', 'nick-31', 'nick-32', 'nick-33', 'nick-34', 'nick-35', 'nick-36', 'B-0', 'B-1', 'B-2', 'B-3', 'B-4', 'B-5', 'B-6', 'B-7', 'B-8', 'B-9', 'B-10', 'B-11', 'B-12', 'B-13', 'B-14', 'B-15', 'B-16', 'B-17', 'B-18', 'B-19', 'B-20', 'B-21', 'B-22', 'B-23', 'B-24', 'B-25', 'B-26', 'B-27', 'B-28', 'B-29', 'B-30', 'B-31', 'B-32', 'B-33', 'B-34', 'B-35', 'B-36'] [2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026]
+## sample ['A-0', 'A-1', 'A-2', 'nick-0', 'nick-1', 'B-0', 'B-1'] [2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026, 2.7027027027027026]
+## facility simple
+0 0 10.0
+   home None None Activity(act:home, location:POINT (1754 1659), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (1754 1659) --> POINT (4688 1312), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (4688 1312), time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (4688 1312) --> POINT (5058 3565), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (5058 3565), time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (5058 3565) --> POINT (1754 1659), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (1754 1659), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (1754 1659), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (1754 1659) --> POINT (4986 1644), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (4986 1644), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (4986 1644) --> POINT (1754 1659), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (1754 1659), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (7228 617), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (7228 617) --> POINT (917 1827), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (917 1827), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (917 1827) --> POINT (10860.722159293528 8266.156294844519), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (10860.722159293528 8266.156294844519), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (10860.722159293528 8266.156294844519) --> POINT (917 1827), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (917 1827), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (917 1827) --> POINT (7228 617), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (7228 617), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (9705.983121722511 6147.163135270862), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (9705.983121722511 6147.163135270862) --> POINT (628 984), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (628 984), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (628 984) --> POINT (9705.983121722511 6147.163135270862), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (9705.983121722511 6147.163135270862), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (9705.983121722511 6147.163135270862), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## facility weighted
+0 0 10.0
+   home None None Activity(act:home, location:POINT (3212 454), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (3212 454) --> POINT (7125 3638), time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (7125 3638), time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (7125 3638) --> POINT (7613 3468), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:POINT (7613 3468), time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:POINT (7613 3468) --> POINT (3212 454), time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:POINT (3212 454), time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:POINT (3212 454), time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:POINT (3212 454) --> POINT (4986 1644), time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:POINT (4986 1644), time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:POINT (4986 1644) --> POINT (3212 454), time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (3212 454), time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:POINT (5155 2334), time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:POINT (5155 2334) --> POINT (2510 987), time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:POINT (2510 987), time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:POINT (2510 987) --> POINT (9932.521706937214 6253.056430412025), time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (9932.521706937214 6253.056430412025), time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:POINT (9932.521706937214 6253.056430412025) --> POINT (2510 987), time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:POINT (2510 987), time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:POINT (2510 987) --> POINT (5155 2334), time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (5155 2334), time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:POINT (10364.665520643452 7717.349041340909), time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:POINT (10364.665520643452 7717.349041340909) --> POINT (628 984), time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:POINT (628 984), time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:POINT (628 984) --> POINT (10364.665520643452 7717.349041340909), time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:POINT (10364.665520643452 7717.349041340909), time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:POINT (10364.665520643452 7717.349041340909), time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## random points ['POINT (289.5476243379074 2954.899189174617)', 'POINT (7338.233386860148 2224.5672506178953)', 'POINT (11368.311778576735 7758.467747266886)', 'POINT (3207.760527768167 1567.823661002536)']
+## random points unseeded [('456.4910079395128', '3128.034545995297'), ('5376.915567523365', '694.1818200316608'), ('9240.410672205253', '7327.851171166073'), ('11828.90739562196', '6726.971047446521'), ('8738.896102766275', '7198.576546884917')]
+## ipf {'gender': ['m', 'f'], 'subpopulation': ['rich', 'poor']} {'a': [[1, 2], [1, 3]], 'b': [[3, 2], [4, 2]]}
+['4.02854507255284', '7.716411654889989', '8.261822765890363', '2.994116973010574', '4.779194202569785', '10.233994045763547', '10.977337954436587', '3.504394142540224', '7.504183188346094']
+[('0-0', 'a', 'm'), ('10-1', 'a', 'm'), ('10-2', 'a', 'm'), ('2-3', 'a', 'f'), ('1-4', 'a', 'f'), ('1-5', 'a', 'f'), ('1-6', 'a', 'f'), ('0-7', 'b', 'm'), ('0-8', 'b', 'm'), ('0-9', 'b', 'm'), ('10-10', 'b', 'm'), ('10-11', 'b', 'm'), ('2-12', 'b', 'f'), ('2-13', 'b', 'f'), ('2-14', 'b', 'f'), ('2-15', 'b', 'f'), ('1-16', 'b', 'f'), ('11-17', 'b', 'f')]
+## choice [('a', 'car'), ('a', 'bus'), ('b', 'car')] ['0.45272809352456334', '0.08608125796606626', '0.37234075932451666', '0.02793301868992631', '0.059622489172106136', '0.001294381322821233'] ['0.781434176666686', '0.11074080149967912', '1.5839221643912227', '0.25830187135927696', '0.25363159882683406', '0.011969387256300968']
+## choice applied
+0 0 10.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:a --> a, time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:a, time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel car shop Leg(mode:car, area:a --> b, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:b, time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:b --> a, time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:a, time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:a --> b, time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:b, time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:b --> a, time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:a, time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:b, time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel bus work Leg(mode:bus, area:b --> a, time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:a, time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel bus shop Leg(mode:bus, area:a --> c, time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:c, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel bus work Leg(mode:bus, area:c --> a, time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:a, time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel bus home Leg(mode:bus, area:a --> b, time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:b, time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:c, time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:c --> a, time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:a, time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:a --> c, time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:c, time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:c, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## choice applied modes
+0 0 10.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:a --> b, time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:b, time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel car shop Leg(mode:car, area:b --> b, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:b, time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:b --> a, time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:a, time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:a --> a, time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:a, time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:a --> a, time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:a, time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:b, time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:b --> a, time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:a, time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel car shop Leg(mode:car, area:a --> b, time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:b, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:b --> a, time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:a, time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:a --> b, time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:b, time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:c, time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel car visit Leg(mode:car, area:c --> c, time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:c, time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:c --> c, time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:c, time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:c, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## discretionary 8
+0 0 10.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:a --> b, time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:b, time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:b --> a, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:a, time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:a --> a, time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:a, time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:a --> b, time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:b, time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:b --> a, time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:a, time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:b, time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:b --> a, time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:a, time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:a --> c, time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:c, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:c --> a, time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:a, time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:a --> b, time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:b, time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:c, time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:c --> c, time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:c, time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:c --> c, time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:c, time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:c, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## discretionary 9
+0 0 10.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:a --> b, time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:b, time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:b --> a, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:a, time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:a --> a, time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:a, time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:a --> b, time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:b, time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:b --> a, time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:a, time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:b, time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:b --> a, time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:a, time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:a --> c, time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:c, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:c --> a, time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:a, time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:a --> b, time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:b, time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:c, time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:c --> b, time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:b, time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:b --> c, time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:c, time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:c, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## discretionary 10
+0 0 10.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:a --> b, time:08:00:00 --> 08:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:b, time:08:30:00 --> 12:00:00, duration:3:30:00)
+   travel walk shop Leg(mode:walk, area:b --> b, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   shop None None Activity(act:shop, location:b, time:12:10:00 --> 17:00:00, duration:4:50:00)
+   travel car home Leg(mode:car, area:b --> a, time:17:00:00 --> 17:30:00, duration:0:30:00)
+   home None None Activity(act:home, location:a, time:17:30:00 --> 00:00:00, duration:6:30:00)
+0 1 20.0
+   home None None Activity(act:home, location:a, time:00:00:00 --> 08:20:00, duration:8:20:00)
+   travel bus education Leg(mode:bus, area:a --> b, time:08:20:00 --> 09:00:00, duration:0:40:00)
+   education None None Activity(act:education, location:b, time:09:00:00 --> 15:00:00, duration:6:00:00)
+   travel bus home Leg(mode:bus, area:b --> a, time:15:00:00 --> 15:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:a, time:15:40:00 --> 00:00:00, duration:8:20:00)
+1 2 5.0
+   home None None Activity(act:home, location:b, time:00:00:00 --> 07:00:00, duration:7:00:00)
+   travel car work Leg(mode:car, area:b --> a, time:07:00:00 --> 07:30:00, duration:0:30:00)
+   work None None Activity(act:work, location:a, time:07:30:00 --> 11:40:00, duration:4:10:00)
+   travel walk shop Leg(mode:walk, area:a --> a, time:11:40:00 --> 12:00:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:a, time:12:00:00 --> 12:10:00, duration:0:10:00)
+   travel walk work Leg(mode:walk, area:a --> a, time:12:10:00 --> 12:30:00, duration:0:20:00)
+   work None None Activity(act:work, location:a, time:12:30:00 --> 16:40:00, duration:4:10:00)
+   travel car home Leg(mode:car, area:a --> b, time:16:40:00 --> 17:20:00, duration:0:40:00)
+   home None None Activity(act:home, location:b, time:17:20:00 --> 00:00:00, duration:6:40:00)
+3 10 1.0
+   home None None Activity(act:home, location:c, time:00:00:00 --> 10:00:00, duration:10:00:00)
+   travel bike visit Leg(mode:bike, area:c --> b, time:10:00:00 --> 10:30:00, duration:0:30:00)
+   visit None None Activity(act:visit, location:b, time:10:30:00 --> 11:00:00, duration:0:30:00)
+   travel bike home Leg(mode:bike, area:b --> c, time:11:00:00 --> 11:40:00, duration:0:40:00)
+   home None None Activity(act:home, location:c, time:11:40:00 --> 00:00:00, duration:12:20:00)
+3 11 None
+   home None None Activity(act:home, location:c, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## clustering ['0.0', '0.102537365311', '0.417173766058', '0.400972897846', '0.247394023628', '0.393328700486', '0.087560806115', '0.393328700486', '0.400972897846', '0.102537365311', '0.0', '0.351132139236', '0.423410906565', '0.208058353595', '0.367836054185', '0.083014935742', '0.374782910733', '0.423410906565', '0.417173766058', '0.351132139236', '0.0', '0.405405405405', '0.317567567568', '0.121621621622', '0.385135135135', '0.358108108108', '0.405405405405', '0.400972897846', '0.423410906565', '0.405405405405', '0.0', '0.395833333333', '0.305555555556', '0.430555555556', '0.069444444444', '0.0', '0.247394023628', '0.208058353595', '0.317567567568', '0.395833333333', '0.0', '0.347222222222', '0.236111111111', '0.347222222222', '0.395833333333', '0.393328700486', '0.367836054185', '0.121621621622', '0.305555555556', '0.347222222222', '0.0', '0.375', '0.256944444444', '0.305555555556', '0.087560806115', '0.083014935742', '0.385135135135', '0.430555555556', '0.236111111111', '0.375', '0.0', '0.381944444444', '0.430555555556', '0.393328700486', '0.374782910733', '0.358108108108', '0.069444444444', '0.347222222222', '0.256944444444', '0.381944444444', '0.0', '0.069444444444', '0.400972897846', '0.423410906565', '0.405405405405', '0.0', '0.395833333333', '0.305555555556', '0.430555555556', '0.069444444444', '0.0']
+complete [[0, 1, 4, 6], [2, 5], [3, 7, 8]]
+average [[0, 1, 4, 6], [2, 5], [3, 7, 8]]
+single [[0, 1, 4, 6], [2, 5], [3, 7, 8]]
+## encoders (5, 1440) [0, 30, 130, 450, 830]
+[('home', '1900-01-01 00:00:00', '1900-01-01 07:30:00'), ('travel', '1900-01-01 07:30:00', '1900-01-01 08:30:00'), ('work', '1900-01-01 08:30:00', '1900-01-01 16:00:00'), ('travel', '1900-01-01 16:00:00', '1900-01-01 16:20:00'), ('shop', '1900-01-01 16:20:00', '1900-01-01 16:50:00'), ('travel', '1900-01-01 16:50:00', '1900-01-01 17:40:00'), ('home', '1900-01-01 17:40:00', '1900-01-02 00:00:00')]
+(48, 5) [28.0, 15.0, 1.0, 4.0, 0.0] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 1, 4, 4, 4, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] {'home': 0, 'travel': 1, 'pt interaction': 2, 'work': 3, 'shop': 4}
+[('home', None, '1900-01-01 00:00:00', '1900-01-01 07:00:00'), ('travel', 'car', '1900-01-01 07:00:00', '1900-01-01 08:00:00'), ('work', None, '1900-01-01 08:00:00', '1900-01-01 17:00:00'), ('travel', 'car', '1900-01-01 17:00:00', '1900-01-01 18:00:00'), ('home', None, '1900-01-01 18:00:00', '1900-01-02 00:00:00')]
+## grid 115.42348710428115 [('1900-01-01 00:00:00', '1900-01-01 08:00:00'), ('1900-01-01 08:00:00', '1900-01-01 08:04:52'), ('1900-01-01 08:04:52', '1900-01-02 00:00:00'), ('1900-01-02 00:00:00', '1900-01-02 00:07:34'), ('1900-01-02 00:07:34', '1900-01-02 00:00:00')]
+## tour ['b', 'b', 'c', 'a']
+   Activity(act:depot, location:POINT (3888 827), time:00:00:00 --> 07:30:00, duration:7:30:00)
+   Leg(mode:car, area:POINT (3888 827) --> POINT (5671 1313), time:07:30:00 --> 07:33:00, duration:0:03:00)
+   Activity(act:delivery, location:POINT (5671 1313), time:07:33:00 --> 07:43:00, duration:0:10:00)
+   Leg(mode:car, area:POINT (5671 1313) --> POINT (7014 2861), time:07:43:00 --> 07:46:00, duration:0:03:00)
+   Activity(act:delivery, location:POINT (7014 2861), time:07:46:00 --> 07:56:00, duration:0:10:00)
+   Leg(mode:car, area:POINT (7014 2861) --> POINT (11817 6149), time:07:56:00 --> 08:05:00, duration:0:09:00)
+   Activity(act:delivery, location:POINT (11817 6149), time:08:05:00 --> 08:15:00, duration:0:10:00)
+   Leg(mode:car, area:POINT (11817 6149) --> POINT (452 685), time:08:15:00 --> 08:36:00, duration:0:21:00)
+   Activity(act:delivery, location:POINT (452 685), time:08:36:00 --> 08:57:00, duration:0:21:00)
+   Leg(mode:car, area:POINT (452 685) --> POINT (3888 827), time:08:57:00 --> 09:02:00, duration:0:05:00)
+   Activity(act:depot, location:POINT (3888 827), time:09:02:00 --> 00:00:00, duration:14:58:00)
+['0.0', '1.465201465201465', '2.93040293040293', '4.395604395604396', '5.86080586080586', '7.326007326007327', '8.791208791208792', '10.256410256410255', '6.593406593406594', '6.349206349206349', '6.1050061050061055', '5.86080586080586', '5.616605616605617', '5.372405372405372', '5.128205128205128', '3.907203907203907', '2.686202686202686', '1.465201465201465', '1.6483516483516485', '1.8315018315018317', '2.0146520146520146', '2.197802197802198', '1.465201465201465', '0.7326007326007326'] [1, 14, 12, 6, 11]
+## cropped snap=False
+A chris 100
+   home None None Activity(act:home, location:POINT (0 0), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (0 0) --> POINT (10000.5 0.9), time:08:00:00 --> 08:04:52, duration:0:04:52)
+   work None None Activity(act:work, location:POINT (10000.5 0.9), time:08:04:52 --> 17:30:00, duration:9:25:08)
+   travel car None Leg(mode:car, area:POINT (10000.5 0.9) --> POINT (0 0), time:17:30:00 --> 17:37:34, duration:0:07:34)
+   home None None Activity(act:home, location:POINT (0 0), time:17:37:34 --> 00:00:00, duration:6:22:26)
+A fatema 100
+   home None None Activity(act:home, location:POINT (0 0), time:00:00:00 --> 07:30:00, duration:7:30:00)
+   travel walk work Leg(mode:walk, area:POINT (0 0) --> POINT (50 0), time:07:30:00 --> 07:40:00, duration:0:10:00)
+   pt interaction None None Activity(act:pt interaction, location:POINT (50 0), time:07:40:00 --> 07:40:00, duration:0:00:00)
+   travel bus work Leg(mode:bus, area:POINT (50 0) --> POINT (10050 0), time:07:40:00 --> 08:23:42, duration:0:43:42)
+   pt interaction None None Activity(act:pt interaction, location:POINT (10050 0), time:08:23:42 --> 08:23:42, duration:0:00:00)
+   travel walk work Leg(mode:walk, area:POINT (10050 0) --> POINT (10300 100), time:08:23:42 --> 08:30:00, duration:0:06:18)
+   work None None Activity(act:work, location:POINT (10300 100), time:08:30:00 --> 16:00:00, duration:7:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (10300 100) --> POINT (11000 900), time:16:00:00 --> 16:20:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (11000 900), time:16:20:00 --> 16:50:00, duration:0:30:00)
+   travel bike None Leg(mode:bike, area:POINT (11000 900) --> POINT (0 0), time:16:50:00 --> 17:40:00, duration:0:50:00)
+   home None None Activity(act:home, location:POINT (0 0), time:17:40:00 --> 00:00:00, duration:6:20:00)
+nick nick 100
+   home None None Activity(act:home, location:POINT (20000 20000), time:00:00:00 --> 08:30:00, duration:8:30:00)
+   travel walk education Leg(mode:walk, area:POINT (20000 20000) --> POINT (21000 21500), time:08:30:00 --> 09:00:00, duration:0:30:00)
+   education None None Activity(act:education, location:POINT (21000 21500), time:09:00:00 --> 15:30:00, duration:6:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (21000 21500) --> POINT (30000 30000), time:15:30:00 --> 16:00:00, duration:0:30:00)
+   external None None Activity(act:external, location:POINT (30000 30000), time:16:00:00 --> 17:30:00, duration:1:30:00)
+   travel bus home Leg(mode:bus, area:POINT (30000 30000) --> POINT (20000 20000), time:17:30:00 --> 19:00:00, duration:1:30:00)
+   home None None Activity(act:home, location:POINT (20000 20000), time:19:00:00 --> 01:10:00, duration:6:10:00)
+   travel walk None Leg(mode:walk, area:POINT (20000 20000) --> POINT (20100 20000), time:01:10:00 --> 01:20:00, duration:0:10:00)
+   leisure None None Activity(act:leisure, location:POINT (20100 20000), time:01:20:00 --> 00:00:00, duration:-1 day, 22:40:00)
+B sarah 100
+   external None None Activity(act:external, location:external, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)
+## cropped snap=True
+A chris 100
+   home None None Activity(act:home, location:POINT (0 0), time:00:00:00 --> 08:00:00, duration:8:00:00)
+   travel car work Leg(mode:car, area:POINT (0 0) --> POINT (10000.5 0.9), time:08:00:00 --> 08:04:52, duration:0:04:52)
+   work None None Activity(act:work, location:POINT (10000.5 0.9), time:08:04:52 --> 17:30:00, duration:9:25:08)
+   travel car None Leg(mode:car, area:POINT (10000.5 0.9) --> POINT (0 0), time:17:30:00 --> 17:37:34, duration:0:07:34)
+   home None None Activity(act:home, location:POINT (0 0), time:17:37:34 --> 00:00:00, duration:6:22:26)
+A fatema 100
+   home None None Activity(act:home, location:POINT (0 0), time:00:00:00 --> 07:30:00, duration:7:30:00)
+   travel walk work Leg(mode:walk, area:POINT (0 0) --> POINT (50 0), time:07:30:00 --> 07:40:00, duration:0:10:00)
+   pt interaction None None Activity(act:pt interaction, location:POINT (50 0), time:07:40:00 --> 07:40:00, duration:0:00:00)
+   travel bus work Leg(mode:bus, area:POINT (50 0) --> POINT (10050 0), time:07:40:00 --> 08:23:42, duration:0:43:42)
+   pt interaction None None Activity(act:pt interaction, location:POINT (10050 0), time:08:23:42 --> 08:23:42, duration:0:00:00)
+   travel walk work Leg(mode:walk, area:POINT (10050 0) --> POINT (10300 100), time:08:23:42 --> 08:30:00, duration:0:06:18)
+   work None None Activity(act:work, location:POINT (10300 100), time:08:30:00 --> 16:00:00, duration:7:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (10300 100) --> POINT (11000 900), time:16:00:00 --> 16:20:00, duration:0:20:00)
+   shop None None Activity(act:shop, location:POINT (11000 900), time:16:20:00 --> 16:50:00, duration:0:30:00)
+   travel bike None Leg(mode:bike, area:POINT (11000 900) --> POINT (0 0), time:16:50:00 --> 17:40:00, duration:0:50:00)
+   home None None Activity(act:home, location:POINT (0 0), time:17:40:00 --> 00:00:00, duration:6:20:00)
+nick nick 100
+   home None None Activity(act:home, location:POINT (20000 20000), time:00:00:00 --> 08:30:00, duration:8:30:00)
+   travel walk education Leg(mode:walk, area:POINT (20000 20000) --> POINT (21000 21500), time:08:30:00 --> 09:00:00, duration:0:30:00)
+   education None None Activity(act:education, location:POINT (21000 21500), time:09:00:00 --> 15:30:00, duration:6:30:00)
+   travel walk shop Leg(mode:walk, area:POINT (21000 21500) --> POINT (21529.41176470588 22000), time:15:30:00 --> 16:00:00, duration:0:30:00)
+   external None None Activity(act:external, location:POINT (21529.41176470588 22000), time:16:00:00 --> 17:30:00, duration:1:30:00)
+   travel bus home Leg(mode:bus, area:POINT (21529.41176470588 22000) --> POINT (20000 20000), time:17:30:00 --> 19:00:00, duration:1:30:00)
+   home None None Activity(act:home, location:POINT (20000 20000), time:19:00:00 --> 01:10:00, duration:6:10:00)
+   travel walk None Leg(mode:walk, area:POINT (20000 20000) --> POINT (20100 20000), time:01:10:00 --> 01:20:00, duration:0:10:00)
+   leisure None None Activity(act:leisure, location:POINT (20100 20000), time:01:20:00 --> 00:00:00, duration:-1 day, 22:40:00)
+B sarah 100
+   external None None Activity(act:external, location:external, time:00:00:00 --> 00:00:00, duration:1 day, 0:00:00)

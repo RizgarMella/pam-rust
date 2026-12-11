@@ -1,0 +1,5 @@
+,pid,hid,freq,ozone,dzone,purp,origin activity,destination activity,mode,seq,tst,tet,duration
+0,p1,A,,,,work,home,work,car,1,1900-01-01 08:00:00,1900-01-01 08:10:00,0:10:00
+1,p1,A,,,,,work,home,car,2,1900-01-01 17:00:00,1900-01-01 17:12:30,0:12:30
+2,p2,A,,,,work,home,work,pt,1,1900-01-01 07:30:00,1900-01-01 08:30:00,1:00:00
+3,p2,A,,,,home,work,home,bike,2,1900-01-01 16:00:00,1900-01-01 16:50:00,0:50:00

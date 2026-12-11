@@ -1,0 +1,7 @@
+pid,hid,freq,hzone,age,gender,income,subpopulation,job
+0,0,,a,30.0,m,1.5,rich,a & b
+1,0,,a,8.0,f,0.0,poor,<x>
+2,1,,b,45.0,f,3.25,rich,
+3,1,,b,,,,,
+10,3,,c,60.0,m,,poor,é
+11,3,,c,61.0,f,2.0,poor,"q""uote"

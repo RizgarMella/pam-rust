@@ -1,0 +1,9 @@
+{
+"type": "FeatureCollection",
+"name": "households",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"features": [
+{ "type": "Feature", "properties": { "hid": "A", "freq": 100, "hzone": null }, "geometry": { "type": "Point", "coordinates": [ -7.557159843781566, 49.766807227921404 ] } },
+{ "type": "Feature", "properties": { "hid": "p3", "freq": 100, "hzone": null }, "geometry": { "type": "Point", "coordinates": [ -7.493126795861527, 49.814875462218517 ] } }
+]
+}

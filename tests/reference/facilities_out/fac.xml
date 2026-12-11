@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!DOCTYPE facilities SYSTEM "http://matsim.org/files/dtd/facilities_v1.dtd">
+<facilities><!--c-->
+<attributes>
+  <attribute class="java.lang.String" name="coordinateReferenceSystem">EPSG:27700</attribute>
+</attributes>
+<facility id="f0" x="1754.0" y="1659.0">
+  <activity type="home"/>
+</facility>
+<facility id="f32" x="4688.0" y="1312.0">
+  <activity type="work"/>
+</facility>
+<facility id="f35" x="5058.0" y="3565.0">
+  <activity type="shop"/>
+</facility>
+<facility id="f39" x="4986.0" y="1644.0">
+  <activity type="education"/>
+</facility>
+<facility id="f27" x="7228.0" y="617.0">
+  <activity type="home"/>
+</facility>
+<facility id="f5" x="917.0" y="1827.0">
+  <activity type="work"/>
+</facility>
+<facility id="_0" x="10860.722159293528" y="8266.156294844519">
+  <activity type="shop"/>
+</facility>
+<facility id="_1" x="9705.983121722511" y="6147.163135270862">
+  <activity type="home"/>
+</facility>
+<facility id="f16" x="628.0" y="984.0">
+  <activity type="visit"/>
+</facility>
+</facilities>

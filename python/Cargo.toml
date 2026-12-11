@@ -1,0 +1,20 @@
+[package]
+name = "pam-rust-python"
+version = "0.5.0"
+edition = "2024"
+description = "Python bindings for pam, the population activity modeller in Rust"
+license = "MIT"
+publish = false
+
+[lib]
+name = "pam_rust"
+crate-type = ["cdylib"]
+
+[dependencies]
+pam = { path = "..", package = "pam-rust", features = ["all-formats"] }
+# abi3: one build works on every Python from 3.9
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }
+serde_json = "1"
+
+# built on its own, not as part of the crate above it
+[workspace]

@@ -1,0 +1,67 @@
+[package]
+name = "pam-rust"
+version = "0.5.0"
+edition = "2024"
+description = "Population activity modelling in very little memory: build, modify and report on populations of activity plans (MATSim plans, travel diaries)"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/rizgarmella/pam-rust"
+documentation = "https://docs.rs/pam-rust"
+# the Python bindings are a crate of their own
+exclude = ["python/", ".github/"]
+keywords = ["transport", "matsim", "activity-based-model", "population", "simulation"]
+categories = ["science", "simulation", "command-line-utilities"]
+
+# The library is `pam` in code (`use pam::...`), whatever the package is called.
+[lib]
+name = "pam"
+
+[[bin]]
+name = "pam"
+path = "src/bin/pam/main.rs"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+crs-definitions = "0.6.0"
+csv = "1.4.0"
+flate2 = "1.1.11"
+geo = "0.34.0"
+geo-traits = "0.3"
+geojson = "1.0.0"
+indexmap = "2.14.2"
+log = "0.4"
+nalgebra = { version = "0.35", default-features = false, features = ["std"] }
+ndarray = "0.17"
+parquet = { version = "60.2.0", default-features = false, features = ["snap", "flate2-rust_backend", "zstd", "lz4"], optional = true }
+proj4rs = "0.3.1"
+quick-xml = "0.42.0"
+rand = "0.10"
+rand_chacha = "0.10.0"
+rapidfuzz = "0.5"
+rayon = "1"
+rstar = "0.14"
+rusqlite = { version = "0.44.0", features = ["bundled"], optional = true }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "0.11.3"
+shapefile = { version = "0.9.0", features = ["geo-types"] }
+tempfile = "3"
+thiserror = "2"
+toml = "0.9"
+wkb = "0.9"
+
+[profile.release]
+opt-level = 3
+
+[features]
+# GeoPackage output (bundles SQLite)
+gpkg = ["dep:rusqlite"]
+# GeoParquet output and parquet network input
+parquet = ["dep:parquet"]
+# GeoParquet reading and writing for geometry tables (uses the same library).
+geoparquet = ["parquet"]
+# every optional format
+all-formats = ["gpkg", "geoparquet"]
+
+[dev-dependencies]
+libc = "0.2.191"

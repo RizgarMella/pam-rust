@@ -1,0 +1,12 @@
+pid,hid,seq,hzone,ozone,dzone,purp,mode,tst,tet,freq
+0,0,0,a,a,b,work,car,480,510,10
+0,0,1,a,b,b,shop,walk,720,730,10
+0,0,2,a,b,a,home,car,1020,1050,10
+1,0,0,a,a,b,education,bus,500,540,20
+1,0,1,a,b,a,home,bus,900,940,20
+2,1,0,b,b,a,work,Car,420,450,5
+2,1,1,b,a,c,shop,walk,700,720,5
+2,1,2,b,c,a,work,walk,730,750,5
+2,1,3,b,a,b,home,car,1000,1040,5
+10,3,0,c,c,a,visit,bike,600,630,1
+10,3,1,c,a,c,home,bike,660,700,1

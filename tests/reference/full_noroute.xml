@@ -1,0 +1,69 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!DOCTYPE population SYSTEM "http://matsim.org/files/dtd/population_v6.dtd">
+<!--Created 2026-12-11 16:25:26.583238-->
+<population><person id="chris">
+  <attributes>
+    <attribute class="java.lang.String" name="hid">A</attribute>
+    <attribute class="java.lang.String" name="subpopulation">rich</attribute>
+    <attribute class="java.lang.Integer" name="age">34</attribute>
+    <attribute class="java.lang.Double" name="income">12.5</attribute>
+    <attribute class="java.lang.Boolean" name="hasLicence">True</attribute>
+    <attribute class="org.matsim.vehicles.PersonVehicles" name="vehicles">{"car": "chris_car"}</attribute>
+  </attributes>
+  <plan selected="yes" score="129.59">
+    <activity type="home" start_time="00:00:00" end_time="08:00:00" link="1-2" x="0.0" y="0.0"/>
+    <leg mode="car" trav_time="00:04:52"/>
+    <activity type="work" start_time="08:04:52" end_time="17:30:00" link="3-4" x="10000.5" y="0.9"/>
+    <leg mode="car" trav_time="00:07:34"/>
+    <activity type="home" start_time="17:37:34" end_time="24:00:00" link="1-2" x="0.0" y="0.0"/>
+  </plan>
+</person>
+<person id="fatema">
+  <attributes>
+    <attribute class="java.lang.String" name="hid">A</attribute>
+    <attribute class="java.lang.String" name="subpopulation">poor</attribute>
+    <attribute class="java.lang.Integer" name="age">51</attribute>
+    <attribute class="java.lang.String" name="note">likes "tea" &amp; &lt;cake&gt;</attribute>
+  </attributes>
+  <plan selected="yes" score="80.25">
+    <activity type="home" start_time="00:00:00" end_time="07:30:00" link="1-2" x="0.0" y="0.0"/>
+    <leg mode="walk" trav_time="00:10:00"/>
+    <activity type="pt interaction" start_time="07:40:00" end_time="07:40:00" link="1-2" x="50.0" y="0.0"/>
+    <leg mode="bus" trav_time="00:43:42"/>
+    <activity type="pt interaction" start_time="08:23:42" end_time="08:23:42" link="3-4" x="10050.0" y="0.0"/>
+    <leg mode="walk" trav_time="00:06:18"/>
+    <activity type="work" start_time="08:30:00" end_time="16:00:00" link="4-5" x="10300.0" y="100.0"/>
+    <leg mode="walk" trav_time="00:20:00"/>
+    <activity type="shop" start_time="16:20:00" end_time="16:50:00" link="5-6" x="11000.0" y="900.0"/>
+    <leg mode="bike" trav_time="00:50:00"/>
+    <activity type="home" start_time="17:40:00" end_time="24:00:00" link="1-2" x="0.0" y="0.0"/>
+  </plan>
+</person>
+<person id="nick">
+  <attributes>
+    <attribute class="java.lang.String" name="subpopulation">poor</attribute>
+    <attribute class="java.lang.Integer" name="age">8</attribute>
+  </attributes>
+  <plan selected="yes">
+    <activity type="home" start_time="00:00:00" end_time="08:30:00" x="20000.0" y="20000.0"/>
+    <leg mode="walk" trav_time="00:30:00"/>
+    <activity type="education" start_time="09:00:00" end_time="15:30:00" x="21000.0" y="21500.0"/>
+    <leg mode="walk" trav_time="00:30:00"/>
+    <activity type="shop" start_time="16:00:00" end_time="17:30:00" x="30000.0" y="30000.0"/>
+    <leg mode="bus" trav_time="01:30:00"/>
+    <activity type="home" start_time="19:00:00" end_time="25:10:00" x="20000.0" y="20000.0"/>
+    <leg mode="walk" trav_time="00:10:00"/>
+    <activity type="leisure" start_time="25:20:00" end_time="24:00:00" x="20100.0" y="20000.0"/>
+  </plan>
+</person>
+<person id="sarah">
+  <attributes>
+    <attribute class="java.lang.String" name="hid">B</attribute>
+    <attribute class="java.lang.String" name="subpopulation">rich</attribute>
+    <attribute class="java.lang.Integer" name="age">70</attribute>
+  </attributes>
+  <plan selected="yes">
+    <activity type="home" start_time="00:00:00" end_time="24:00:00" x="5000.0" y="5000.0"/>
+  </plan>
+</person>
+</population>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE objectAttributes SYSTEM "http://matsim.org/files/dtd/objectattributes_v1.dtd">
+<objectAttributes>
+  <object id="p1">
+    <attribute name="subpopulation" class="java.lang.String">rich</attribute>
+    <attribute name="age" class="java.lang.Integer">34</attribute>
+    <attribute name="hid" class="java.lang.String">A</attribute>
+    <attribute name="income" class="java.lang.Double">12.5</attribute>
+  </object>
+  <object id="p2">
+    <attribute name="subpopulation" class="java.lang.String">poor</attribute>
+    <attribute name="hid" class="java.lang.String">A</attribute>
+    <attribute name="hasLicence" class="java.lang.Boolean">false</attribute>
+  </object>
+  <object id="p3">
+    <attribute name="subpopulation" class="java.lang.String">rich</attribute>
+  </object>
+</objectAttributes>
