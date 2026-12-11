@@ -161,19 +161,45 @@ fn summary(py: Python<'_>, path: &str, by: Option<&str>, household_key: &str, sa
     .map_err(err)
 }
 
+/// Write the interactive report on a population: one HTML page with what
+/// people do through the day, when and how they travel, and a sample of
+/// plans. `title` heads the page (the file name if not given).
+#[pyfunction]
+#[pyo3(signature = (path, out, title=None, household_key="hid"))]
+fn plots(py: Python<'_>, path: &str, out: &str, title: Option<&str>, household_key: &str) -> PyResult<()> {
+    py.detach(|| {
+        let mut page = pam::plot::PlotReport::new(title.unwrap_or(path), path);
+        source(path, household_key, 1.0)?.for_each(|household| {
+            page.add_household(&household);
+            Ok(())
+        })?;
+        std::fs::write(out, page.to_html()).map_err(|e| pam::PamError::Io(format!("{out}: {e}")))
+    })
+    .map_err(err)
+}
+
+/// Rewrite a choice model expression written for the Python package (such
+/// as `np.log(zones['jobs'])`) as a formula (`ln(zones.jobs)`).
+#[pyfunction]
+fn formula(python_expression: &str) -> PyResult<String> {
+    pam::planner::formula::from_python(python_expression).map_err(err)
+}
+
 /// Check a population before using it. Returns a dict with the counts, the
 /// `problems` and `notes` found (each with a count and a first example),
 /// `clean` (true if there are no problems) and the report as `text`.
 #[pyfunction]
 #[pyo3(signature = (path, household_key="hid"))]
 fn check(py: Python<'_>, path: &str, household_key: &str) -> PyResult<Py<PyAny>> {
-    let report = py
-        .detach(|| pam::check::check(&mut source(path, household_key, 1.0)?, &std::env::temp_dir()))
-        .map_err(err)?;
+    let report =
+        py.detach(|| pam::check::check(&mut source(path, household_key, 1.0)?, &std::env::temp_dir())).map_err(err)?;
     let findings = |found: &indexmap_like::Map| -> Json {
-        Json::Object(found.iter().map(|(k, f)| (k.clone(), json!({ "count": f.count, "example": f.example }))).collect())
+        Json::Object(
+            found.iter().map(|(k, f)| (k.clone(), json!({ "count": f.count, "example": f.example }))).collect(),
+        )
     };
-    let counts = |c: &indexmap_like::Counts| -> Json { Json::Object(c.iter().map(|(k, n)| (k.clone(), json!(n))).collect()) };
+    let counts =
+        |c: &indexmap_like::Counts| -> Json { Json::Object(c.iter().map(|(k, n)| (k.clone(), json!(n))).collect()) };
     to_py(
         py,
         &json!({
@@ -213,8 +239,13 @@ fn benchmarks(
     sample_size: f64,
 ) -> PyResult<Py<PyAny>> {
     let mut run = RunFile::new(input(path, household_key, sample_size, false));
-    run.report =
-        Some(ReportSpec { summary: None, summary_by: None, benchmarks: Some(out_dir.to_string()), by: by.unwrap_or_default() });
+    run.report = Some(ReportSpec {
+        summary: None,
+        summary_by: None,
+        benchmarks: Some(out_dir.to_string()),
+        by: by.unwrap_or_default(),
+        plots: None,
+    });
     let outcome = py.detach(|| run.execute(Path::new("."))).map_err(err)?;
     to_py(py, &json!(outcome.written.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()))
 }
@@ -264,7 +295,13 @@ fn crop(
 /// Write several MATSim plans files out as one population.
 #[pyfunction]
 #[pyo3(signature = (paths, out, household_key="hid", keep_non_selected=false))]
-fn combine(py: Python<'_>, paths: Vec<String>, out: &str, household_key: &str, keep_non_selected: bool) -> PyResult<Py<PyAny>> {
+fn combine(
+    py: Python<'_>,
+    paths: Vec<String>,
+    out: &str,
+    household_key: &str,
+    keep_non_selected: bool,
+) -> PyResult<Py<PyAny>> {
     let mut spec = input("", household_key, 1.0, keep_non_selected);
     spec.paths = paths;
     execute(py, with_output(RunFile::new(spec), out, Vec::new(), None), ".")
@@ -469,8 +506,7 @@ impl Population {
     /// A sample of this population (see `sample`).
     #[pyo3(signature = (size, seed=None))]
     fn sample(&self, size: f64, seed: Option<u64>) -> PyResult<Population> {
-        let inner =
-            pam::samplers::population::sample(&self.inner, size, &mut Random::new(seed), false).map_err(err)?;
+        let inner = pam::samplers::population::sample(&self.inner, size, &mut Random::new(seed), false).map_err(err)?;
         Ok(Population { inner, household_key: self.household_key.clone() })
     }
     /// Write the population. The file name chooses the format (see `convert`).
@@ -489,7 +525,13 @@ impl Population {
 /// interactive work; the other functions do not need this.
 #[pyfunction]
 #[pyo3(signature = (path, household_key="hid", keep_non_selected=false, sample_size=1.0))]
-fn read(py: Python<'_>, path: &str, household_key: &str, keep_non_selected: bool, sample_size: f64) -> PyResult<Population> {
+fn read(
+    py: Python<'_>,
+    path: &str,
+    household_key: &str,
+    keep_non_selected: bool,
+    sample_size: f64,
+) -> PyResult<Population> {
     let inner = py
         .detach(|| {
             let mut population = PamPopulation::new();
@@ -524,6 +566,8 @@ fn pam_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     for function in [
         wrap_pyfunction!(summary, m)?,
         wrap_pyfunction!(check, m)?,
+        wrap_pyfunction!(plots, m)?,
+        wrap_pyfunction!(formula, m)?,
         wrap_pyfunction!(benchmarks, m)?,
         wrap_pyfunction!(sample, m)?,
         wrap_pyfunction!(crop, m)?,

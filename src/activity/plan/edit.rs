@@ -139,12 +139,12 @@ impl Plan {
     /// Fill plan by expanding a pivot activity.
     pub fn expand(&mut self, pivot_idx: usize) {
         let mut new_time = START_OF_DAY;
-        for seq in 0..=pivot_idx {
-            new_time = self.day[seq].shift_start_time(new_time);
+        for part in &mut self.day[..=pivot_idx] {
+            new_time = part.shift_start_time(new_time);
         }
         let mut new_time = END_OF_DAY;
-        for seq in (pivot_idx + 1..self.day.len()).rev() {
-            new_time = self.day[seq].shift_end_time(new_time);
+        for part in self.day[pivot_idx + 1..].iter_mut().rev() {
+            new_time = part.shift_end_time(new_time);
         }
         self.day[pivot_idx].set_end_time(new_time);
     }

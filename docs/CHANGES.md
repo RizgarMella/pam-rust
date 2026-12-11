@@ -1,4 +1,4 @@
-# Versions 0.3 to 0.5: its own library, no longer a copy
+# Versions 0.3 to 0.6: its own library, no longer a copy
 
 Up to version 0.2 this crate aimed to give the same output files as the
 Python package `cml-pam` 0.4.0, byte for byte, and carried code whose only
@@ -229,18 +229,74 @@ has a test.
   scattered), the same for a given seed.
 - Run files take several MATSim inputs (`paths = [...]`).
 
-## 7. Considered and left as they are
+## 7. Version 0.6: the report page and formulas
+
+### The report page
+
+`pam report plots plans.xml report.html` (and `plots = "report.html"` in a
+run file, `pam::plot::PlotReport` in code, `pam_rust.plots` in Python)
+writes one self-contained HTML page:
+
+- what people are doing through the day, as shares in 15 minute steps;
+- when trips start, by mode; trips by mode; how long trips take;
+- time spent on each activity; and the plans of the first 40 people.
+
+Every chart shows its numbers under the pointer or keyboard focus and has
+a table view. Colours stay with the activity or mode they stand for
+across the page, were checked for colour blind separation in light and
+dark, and the layout was looked at in a browser at desktop and phone
+widths. The page is built from a stream: 60,000 people took 2.3 seconds
+and 11 MB.
+
+### Formulas
+
+Utilities and scopes of choice models were written as Python expressions
+because the Python package runs them through `eval`. They are now written
+as formulas (`planner/formula.rs`):
+
+| Python expression | Formula |
+| --- | --- |
+| `act.act == 'work'` | `activity.type == "work"` |
+| `person.attributes['age']` | `person.age` |
+| `hh.attributes.get('cars', 0)` | `default(household.cars, 0)` |
+| `np.log(zones['jobs'])` | `ln(zones.jobs)` |
+| `od['time', person.home.area]` | `od.time(from: person.home.area)` |
+| `od['time', person.home.area, :, mode]` | `od.time(from: person.home.area, by: mode)` |
+| `np.where(c, a, b)`, `a if c else b` | `if(c, a, b)` |
+| `x ** 2`, `a // b`, `a & b` | `x ^ 2`, `floor(a / b)`, `a and b` |
+
+What changes for someone writing one: names are checked when the formula
+is read (`persn.age` is refused at once, naming what can be used), `and`,
+`or` and `if` work on whole columns as well as single values, and travel
+data is asked for by what is wanted (`from:`, `to:`, `by:`) and not by
+position.
+
+**This changes the library interface**: `Utility::expr`, `Scope::expr`
+and `ChoiceModel::configure` now take formulas. A Python expression given
+to them is refused with its formula in the message. To bring a model
+over, `pam formula "<expression>"` (or `--file` with one on each line,
+`formula::from_python` in code, `pam_rust.formula` in Python) rewrites
+it; Python with no equivalent is refused, saying which part.
+
+Both forms are read into the same tree and evaluated by the same code.
+The choice model reference outputs, made with the Python expressions,
+are unchanged with the rewritten formulas.
+
+### Found by running on GitHub for the first time
+
+The first run of the tests on GitHub failed in two places, both fixed:
+an example that measures memory did not build on Windows, and a newer
+Rust than the one used here flagged one loop.
+
+## 8. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a
   particular centring rule. `tabled` centres differently, so swapping
   would shift cells by a space for no gain in capability.
-- **Plots.** Moving about 1,270 lines of SVG drawing to `plotters` is a
-  rewrite of every plot, and its results need looking at by eye, plot by
-  plot. That is a piece of work of its own, not a swap.
-- **The choice expression language** (`planner/expr.rs`, about 1,050
-  lines) still reads Python-style expressions such as
-  `np.exp(od['time', 'car'])`, because existing model configurations are
-  written that way. Closures can be used in place of expressions.
+- **The single SVG figures** (`plot/plans.rs`, `plot/stats.rs`,
+  `plot/extra.rs`) are as they were. The report page of version 0.6 is
+  the better way to look at a population; the figures remain for
+  documents and for code that already uses them.
 - **The diary table reader**, for the reason in section 3.
 - Summaries still print sets of attribute values as `{'a', 'b'}`.
 

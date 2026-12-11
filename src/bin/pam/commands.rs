@@ -526,6 +526,7 @@ path = "scenario.xml.gz"         # .xml, .jsonl, or a folder name for csv tables
 summary = "summary.txt"
 # summary_by = "subpopulation"
 benchmarks = "benchmarks"
+plots = "report.html"
 by = [["purpose", "departure_hour"]]     # extra benchmarks of your own
 "#;
 
@@ -574,4 +575,55 @@ pub fn check(input: String, matsim: MatsimOptions, d: bool) -> Result<()> {
         let found: usize = report.problems.values().map(|p| p.count).sum();
         Err(PamError::InvalidInput(format!("{found} problem(s) found in {input}")))
     }
+}
+
+/// Rewrite Python choice expressions as formulas, one result on each line.
+pub fn formula(expressions: Vec<String>, file: Option<String>) -> Result<()> {
+    let mut lines = expressions;
+    if let Some(path) = &file {
+        require_exists(path)?;
+        let text = std::fs::read_to_string(path).map_err(|e| PamError::Io(format!("{path}: {e}")))?;
+        lines.extend(text.lines().map(str::to_string));
+    }
+    if lines.is_empty() {
+        return Err(PamError::InvalidInput("give an expression in quotes, or --file".into()));
+    }
+    let mut failed = 0;
+    for line in &lines {
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            println!("{line}");
+            continue;
+        }
+        match pam::planner::formula::from_python(line) {
+            Ok(native) => println!("{native}"),
+            Err(e) => {
+                failed += 1;
+                eprintln!("{e}");
+                println!("# not rewritten: {line}");
+            }
+        }
+    }
+    if failed > 0 {
+        return Err(PamError::InvalidInput(format!("{failed} could not be rewritten")));
+    }
+    Ok(())
+}
+
+/// `pam report plots`: write the interactive report page.
+pub fn plots(input: String, output: String, matsim: MatsimOptions, title: Option<String>, d: bool) -> Result<()> {
+    set_debug(d);
+    require_exists(&input)?;
+    let opts = matsim.read_options(1, Some("hid"));
+    matsim.log(&opts);
+    let scratch = matsim.temp_dir.as_deref().map(Path::new).unwrap_or(Path::new(".")).to_path_buf();
+    let mut source = open(std::slice::from_ref(&input), &opts, &matsim, &scratch)?;
+    let name = Path::new(&input).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| input.clone());
+    let mut report = pam::plot::PlotReport::new(title.as_deref().unwrap_or(&name), &input);
+    source.for_each(|household| {
+        report.add_household(&household);
+        Ok(())
+    })?;
+    std::fs::write(&output, report.to_html()).map_err(|e| PamError::Io(format!("{output}: {e}")))?;
+    log::info!("Report written to {output}.");
+    Ok(())
 }

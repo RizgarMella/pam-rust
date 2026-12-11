@@ -52,8 +52,8 @@ pub fn run(src: &str, out: &str) -> Result<()> {
         let mut m = ChoiceMNL::new(&mut pop, od.clone(), &zdf)?;
         m.set_seed(21_u64);
         m.configure(
-            "[0,-1] + (np.array([0,2]) * (person.attributes['subpopulation']=='poor')) + ([-0.05,-0.07] * od['time', person.home.area]) + (0.4 * np.log(zones['jobs']))",
-            "act.act in ['work', 'shop', 'education']",
+            "[0, -1] + [0, 2] * (person.subpopulation == \"poor\") + [-0.05, -0.07] * od.time(from: person.home.area) + 0.4 * ln(zones.jobs)",
+            "activity.type in [\"work\", \"shop\", \"education\"]",
         )?;
         m.set_batching(Some(batch), workers)?;
         {
@@ -183,12 +183,12 @@ pub fn run(src: &str, out: &str) -> Result<()> {
     // 6 more utility and scope expressions
     let cases = [
         (
-            "np.exp(-0.02 * od['time', person.home.area]) * [1, 0.5] + (int(person.attributes['age']) > 20) * np.sqrt(zones['schools']) / 3 - abs(act.hours - 6) * 0.1",
-            "act.act != 'home' and person.attributes['gender'] == 'f' or act.hours > 5 and not act.act in ['home', 'escort']",
+            "exp(-0.02 * od.time(from: person.home.area)) * [1, 0.5] + (integer(person.age) > 20) * sqrt(zones.schools) / 3 - abs(activity.hours - 6) * 0.1",
+            "activity.type != \"home\" and person.gender == \"f\" or activity.hours > 5 and not activity.type in [\"home\", \"escort\"]",
         ),
         (
-            "-(od['time', person.home.area] ** 0.5) / 2 + np.log(zones['jobs'] + 1) * (hh.attributes.get('cars', 0) >= 1) + [0.25, -0.25]",
-            "act.act in ['work', 'education'] and person.attributes.get('missing', 'x') == 'x'",
+            "-od.time(from: person.home.area) ^ 0.5 / 2 + ln(zones.jobs + 1) * (default(household.cars, 0) >= 1) + [0.25, -0.25]",
+            "activity.type in [\"work\", \"education\"] and default(person.missing, \"x\") == \"x\"",
         ),
     ];
     for (n, (u, scope)) in cases.iter().enumerate() {

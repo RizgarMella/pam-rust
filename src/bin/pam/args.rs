@@ -272,6 +272,18 @@ pub enum Command {
         #[arg(long, short = 'd')]
         debug: bool,
     },
+    /// Rewrite choice model expressions written for the Python package as formulas.
+    ///
+    /// Give the expressions themselves, or --file with one on each line. Lines that are empty
+    /// or start with # are kept as they are.
+    Formula {
+        /// Python expressions, each in quotes.
+        #[arg(allow_hyphen_values = true)]
+        expressions: Vec<String>,
+        /// A text file with one expression on each line.
+        #[arg(long, short = 'f')]
+        file: Option<String>,
+    },
     /// Check a population before using it: people sharing an id, broken plans, activities with
     /// no location, missing weights, and more. Exits with an error if problems are found.
     Check {
@@ -311,6 +323,19 @@ pub enum Report {
         /// Regular text output (for .txt).
         #[arg(long)]
         text: bool,
+        #[arg(long, short = 'd')]
+        debug: bool,
+    },
+    /// Write an interactive report on a population: one HTML page to open in a browser.
+    Plots {
+        path_population_input: String,
+        /// The page to write, eg report.html
+        path_output: String,
+        #[command(flatten)]
+        matsim: MatsimOptions,
+        /// A title for the page. Defaults to the name of the input file.
+        #[arg(long)]
+        title: Option<String>,
         #[arg(long, short = 'd')]
         debug: bool,
     },

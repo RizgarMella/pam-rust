@@ -39,6 +39,9 @@ fn set_debug(d: bool) {
 /// Hand the parsed command line to the function that carries it out.
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Command::Report(Report::Plots { path_population_input, path_output, matsim, title, debug }) => {
+            commands::plots(path_population_input, path_output, matsim, title, debug)
+        }
         Command::Report(Report::Summary {
             path_population_input,
             matsim,
@@ -110,6 +113,7 @@ fn run(cli: Cli) -> Result<()> {
             debug,
         ),
         Command::Run { run_file, example, dry_run, debug } => commands::run_file(run_file, example, dry_run, debug),
+        Command::Formula { expressions, file } => commands::formula(expressions, file),
         Command::Check { path_population_input, matsim, debug } => {
             commands::check(path_population_input, matsim, debug)
         }

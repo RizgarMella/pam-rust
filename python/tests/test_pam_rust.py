@@ -73,6 +73,19 @@ def test_missing_file():
     except OSError:
         pass
 
+def test_plots_and_formula():
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "report.html")
+        pam.plots(PLANS, out, title="Test")
+        page = open(out).read()
+        assert '"people":4' in page and "<svg" not in page.split("<script")[0]
+    assert pam.formula("np.log(zones['jobs'])") == "ln(zones.jobs)"
+    try:
+        pam.formula("os.system('x')")
+        raise AssertionError("Python with no formula should raise")
+    except ValueError:
+        pass
+
 if __name__ == "__main__":
     for name, test in sorted(globals().items()):
         if name.startswith("test_"):

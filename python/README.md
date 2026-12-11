@@ -30,6 +30,8 @@ pam.apply_policy("plans.xml", "wfh.xml", "remove_person_activities", 0.3,
 pam.convert("plans.xml", "population.parquet")   # tables for pandas, polars, DuckDB
 pam.benchmarks("plans.xml", "benchmarks", by=[["purpose", "departure_hour"]])
 pam.run("scenario.toml")                     # a whole run from a run file
+pam.plots("plans.xml", "report.html")        # interactive charts, one page
+pam.formula("np.log(zones['jobs'])")         # -> "ln(zones.jobs)"
 ```
 
 File names choose the format: MATSim plans (`.xml`, `.xml.gz`), the

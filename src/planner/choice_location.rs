@@ -66,11 +66,11 @@ pub enum Utility {
 }
 
 impl Utility {
-    /// Parse a utility expression (see [`super::expr`]).
+    /// Parse a utility formula (see [`super::formula`]).
     pub fn expr(source: &str) -> Result<Utility> {
         Ok(Utility::Expr(Expression::parse(&dedent(source))?))
     }
-    /// Parse one utility expression per mode.
+    /// Parse one utility formula for each mode.
     pub fn mode_exprs(sources: &[(&str, &str)]) -> Result<Utility> {
         let mut m = IndexMap::new();
         for (mode, src) in sources {
@@ -87,14 +87,14 @@ impl Utility {
 
 /// The scope of a choice model: which activities it applies to.
 pub enum Scope {
-    /// Scope given as text, for example `act.act == 'work'`.
+    /// Scope given as a formula, for example `activity.type == "work"`.
     Expr(Expression),
     /// Scope computed by a function.
     Func(ScopeFn),
 }
 
 impl Scope {
-    /// Parse a scope expression, e.g. `act.act == 'work'`.
+    /// Parse a scope formula, for example `activity.type == "work"`.
     pub fn expr(source: &str) -> Result<Scope> {
         Ok(Scope::Expr(Expression::parse(&dedent(source))?))
     }
@@ -278,7 +278,7 @@ impl ChoiceModel {
         self.selections = None;
         self
     }
-    /// Convenience: configure utility and scope from expressions.
+    /// Set the utility and the scope from formulas.
     pub fn configure(&mut self, u: &str, scope: &str) -> Result<&mut Self> {
         self.u = Some(Utility::expr(u)?);
         self.scope = Some(Scope::expr(scope)?);

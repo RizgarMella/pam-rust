@@ -34,6 +34,7 @@
 //! [report]
 //! summary = "summary.txt"
 //! benchmarks = "benchmarks"
+//! plots = "report.html"
 //! by = [["purpose", "departure_hour"]]
 //! ```
 //!
@@ -253,6 +254,10 @@ pub struct ReportSpec {
     /// Extra benchmarks: each is a list of dimensions to count trips by.
     #[serde(default)]
     pub by: Vec<Vec<String>>,
+    /// Write the interactive report page (see [`crate::plot::report`]) to
+    /// this HTML file.
+    #[serde(default)]
+    pub plots: Option<String>,
 }
 
 /// What a run did.
@@ -355,12 +360,20 @@ impl RunFile {
             None => None,
         };
 
+        let mut plots = report.and_then(|r| r.plots.as_deref()).map(|path| {
+            let name = output_path.clone().unwrap_or_else(|| path.to_string());
+            (at(path), crate::plot::PlotReport::new("Population report", &name))
+        });
+
         let mut outcome = RunOutcome::default();
         run(&mut source, &mut step_refs, &mut |household: Household| {
             outcome.households += 1;
             outcome.people += household.len();
             if let Some(summary) = &mut summary {
                 summary.add_household(&household)?;
+            }
+            if let Some((_, page)) = &mut plots {
+                page.add_household(&household);
             }
             if let Some(set) = &mut benchmarks {
                 for (pid, person) in &household.people {
@@ -375,6 +388,10 @@ impl RunFile {
 
         if let (Some(sink), Some(path)) = (&mut sink, &output_path) {
             sink.finish()?;
+            outcome.written.push(PathBuf::from(path));
+        }
+        if let Some((path, page)) = plots {
+            std::fs::write(&path, page.to_html()).map_err(|e| PamError::Io(format!("{path}: {e}")))?;
             outcome.written.push(PathBuf::from(path));
         }
         if let (Some(summary), Some(path)) = (summary, report.and_then(|r| r.summary.as_deref())) {

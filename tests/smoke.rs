@@ -703,6 +703,7 @@ path = "out.xml"
 summary = "summary.txt"
 benchmarks = "bm"
 by = [["purpose", "mode"]]
+plots = "report.html"
 "#
     );
     let run = RunFile::parse(&text).unwrap();
@@ -712,6 +713,7 @@ by = [["purpose", "mode"]]
     assert!(!plans.contains("type=\"work\""), "the policy should have removed every work activity");
     assert!(std::path::Path::new(&format!("{dir}/bm/by_purpose_mode.csv")).exists());
     let summary = std::fs::read_to_string(format!("{dir}/summary.txt")).unwrap();
+    assert!(std::fs::read_to_string(format!("{dir}/report.html")).unwrap().contains("\"people\":"));
     let second = run.execute(std::path::Path::new(&dir)).unwrap();
     assert_eq!(first, second);
     assert_eq!(summary, std::fs::read_to_string(format!("{dir}/summary.txt")).unwrap());
@@ -722,4 +724,37 @@ by = [["purpose", "mode"]]
     assert!(RunFile::parse(&misspelt).is_err(), "an unknown setting should be refused");
     let unknown = text.replace("remove_person_activities", "ban_cars");
     assert!(RunFile::parse(&unknown).unwrap().execute(std::path::Path::new(&dir)).is_err());
+}
+
+/// The report page carries the numbers it draws, and they are the population's.
+#[test]
+fn report_page_counts_the_population() {
+    use pam::plot::PlotReport;
+    use pam::read::{ReadMatsimOptions, read_matsim};
+    let path = format!("{}/tests/data/plans_full.xml", env!("CARGO_MANIFEST_DIR"));
+    let population = read_matsim(&path, &ReadMatsimOptions::default().household_key("hid")).unwrap();
+    let mut report = PlotReport::new("A </script> title", &path);
+    for household in population.households.values() {
+        report.add_household(household);
+    }
+    let data = report.data();
+    let people = population.households.values().map(|h| h.len()).sum::<usize>() as u64;
+    let legs: usize = population.people().map(|(_, _, p)| p.legs().count()).sum();
+    assert_eq!(data["people"].as_u64(), Some(people));
+    assert_eq!(data["trips"].as_u64(), Some(legs as u64));
+    assert_eq!(
+        data["durations"]["counts"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).sum::<u64>(),
+        legs as u64
+    );
+    // at three in the morning everyone is somewhere, and nearly all at home
+    let at_three: f64 =
+        data["day"]["series"].as_array().unwrap().iter().map(|s| s["values"][12].as_f64().unwrap()).sum();
+    assert_eq!(at_three, people as f64);
+    let html = report.to_html();
+    // the data sits in the page as JSON and cannot end its script element early
+    let start = html.find("type=\"application/json\">").unwrap() + 24;
+    let end = start + html[start..].find("</script>").unwrap();
+    let embedded: serde_json::Value = serde_json::from_str(&html[start..end].replace("<\\/", "</")).unwrap();
+    assert_eq!(embedded, data);
+    assert!(!html.contains("/*DATA*/"));
 }

@@ -1,6 +1,6 @@
 [package]
 name = "pam-rust"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 description = "Population activity modelling in very little memory: build, modify and report on populations of activity plans (MATSim plans, travel diaries)"
 license = "MIT"
@@ -43,7 +43,6 @@ rstar = "0.14"
 rusqlite = { version = "0.44.0", features = ["bundled"], optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
-sha2 = "0.11.3"
 shapefile = { version = "0.9.0", features = ["geo-types"] }
 tempfile = "3"
 thiserror = "2"

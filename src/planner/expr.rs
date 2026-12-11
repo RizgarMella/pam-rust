@@ -1,15 +1,22 @@
-//! A small evaluator for utility and scope expressions.
+//! The evaluator behind choice model formulas.
 //!
-//! The Python package evaluates choice model utilities and scopes with
-//! `eval`. This module evaluates the commonly used subset of that syntax:
-//! arithmetic with NumPy-style broadcasting, comparisons, boolean logic,
-//! list literals, attribute access and subscripts on `person`, `hh`, `act`,
-//! `od` and `zones`, and a handful of `np.` functions. For example:
+//! Formulas are written in the form described in [`super::formula`]. This
+//! module holds what they are read into and worked out by: arithmetic that
+//! lines lists and columns up as in a table (zones down, alternatives
+//! across), comparisons, logic, and the values a formula can name.
+//!
+//! It also reads the form the Python package uses, where utilities are
+//! Python expressions such as
 //!
 //! ```text
 //! [0, -1] + (np.array([0, 2]) * (person.attributes['subpopulation'] == 'poor'))
 //!     + ([-0.05, -0.07] * od['time', person.home.area]) + (0.4 * np.log(zones['jobs']))
 //! ```
+//!
+//! so that existing models can be brought over: [`Expression::from_python`]
+//! evaluates one as it stands, and [`super::formula::from_python`] rewrites
+//! it as a formula. Both forms become the same tree, so they give the same
+//! numbers.
 use super::od::OD;
 use super::zones::Zones;
 use crate::activity::Activity;
@@ -95,19 +102,19 @@ pub struct Context<'a> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Tok {
+pub(super) enum Tok {
     Num(f64),
     Str(String),
     Name(String),
     Op(&'static str),
 }
 
-const OPS: [&str; 24] = [
+const OPS: [&str; 25] = [
     "**", "//", "==", "!=", "<=", ">=", "+", "-", "*", "/", "%", "<", ">", "(", ")", "[", "]", ",", ".", ":", "&", "|",
-    "~", "{",
+    "~", "{", "^",
 ];
 
-fn tokenise(src: &str) -> Result<Vec<Tok>> {
+pub(super) fn tokenise(src: &str) -> Result<Vec<Tok>> {
     let chars: Vec<char> = src.chars().collect();
     let mut i = 0;
     let mut out = Vec::new();
@@ -166,7 +173,7 @@ fn tokenise(src: &str) -> Result<Vec<Tok>> {
 }
 
 #[derive(Debug, Clone)]
-enum Expr {
+pub(super) enum Expr {
     Num(f64),
     Str(String),
     Name(String),
@@ -422,14 +429,32 @@ pub struct Expression {
 impl Expression {
     /// Parse the text of an expression. The expression is checked here, so mistakes are reported
     /// before any person is evaluated.
+    ///
+    /// This reads the Python form; [`super::formula`] is the native one.
+    pub fn from_python(source: &str) -> Result<Expression> {
+        Ok(Expression { source: source.to_string(), ast: python_ast(source)? })
+    }
+    /// An expression from a syntax tree built elsewhere in the planner.
+    pub(super) fn from_ast(source: &str, ast: Expr) -> Expression {
+        Expression { source: source.to_string(), ast }
+    }
+}
+
+/// The syntax tree of a Python form expression.
+pub(super) fn python_ast(source: &str) -> Result<Expr> {
+    let toks = tokenise(source)?;
+    let mut p = Parser { toks, pos: 0 };
+    let ast = p.ternary()?;
+    if p.pos != p.toks.len() {
+        return Err(PamError::InvalidValue(format!("unexpected trailing input in expression: {source}")));
+    }
+    Ok(ast)
+}
+
+impl Expression {
+    /// Parse a formula in the native form (see [`super::formula`]).
     pub fn parse(source: &str) -> Result<Expression> {
-        let toks = tokenise(source)?;
-        let mut p = Parser { toks, pos: 0 };
-        let ast = p.ternary()?;
-        if p.pos != p.toks.len() {
-            return Err(PamError::InvalidValue(format!("unexpected trailing input in expression: {source}")));
-        }
-        Ok(Expression { source: source.to_string(), ast })
+        super::formula::parse(source)
     }
     /// The text the expression was parsed from.
     pub fn source(&self) -> &str {
@@ -655,6 +680,12 @@ fn binary<'a>(op: &str, a: Val<'a>, b: Val<'a>) -> Result<Val<'a>> {
         }
         other => Err(PamError::InvalidValue(format!("unsupported operator '{other}'"))),
     }
+}
+
+/// True for an array of more than one value, where "and", "or" and "if"
+/// work value by value.
+fn is_array(v: &Val) -> bool {
+    matches!(v, Val::Arr(a) if a.data.len() != 1)
 }
 
 fn boolish(v: Val) -> Val {
@@ -942,6 +973,9 @@ fn eval<'a>(e: &Expr, ctx: &Context<'a>) -> Result<Val<'a>> {
         Expr::Not(x) => negate(eval(x, ctx)?),
         Expr::And(a, b) => {
             let left = eval(a, ctx)?;
+            if is_array(&left) {
+                return binary("&", left, eval(b, ctx)?);
+            }
             if !truthy(&left)? {
                 return Ok(left);
             }
@@ -949,17 +983,20 @@ fn eval<'a>(e: &Expr, ctx: &Context<'a>) -> Result<Val<'a>> {
         }
         Expr::Or(a, b) => {
             let left = eval(a, ctx)?;
+            if is_array(&left) {
+                return binary("|", left, eval(b, ctx)?);
+            }
             if truthy(&left)? {
                 return Ok(left);
             }
             eval(b, ctx)
         }
         Expr::IfElse(c, a, b) => {
-            if truthy(&eval(c, ctx)?)? {
-                eval(a, ctx)
-            } else {
-                eval(b, ctx)
+            let cond = eval(c, ctx)?;
+            if is_array(&cond) {
+                return call("np.where", vec![cond, eval(a, ctx)?, eval(b, ctx)?]);
             }
+            if truthy(&cond)? { eval(a, ctx) } else { eval(b, ctx) }
         }
         Expr::Bin(op, a, b) => binary(op, eval(a, ctx)?, eval(b, ctx)?),
         Expr::Attr(obj, name) => attribute(eval(obj, ctx)?, name, ctx),
@@ -1037,12 +1074,12 @@ mod tests {
     }
     #[test]
     fn arithmetic() {
-        let e = Expression::parse("[0, -1] + (np.array([0, 2]) * ('a' == 'a')) + 2 ** 3 / 4").unwrap();
+        let e = Expression::from_python("[0, -1] + (np.array([0, 2]) * ('a' == 'a')) + 2 ** 3 / 4").unwrap();
         match e.eval(&ctx()).unwrap() {
             Val::Arr(a) => assert_eq!(a.data, vec![2.0, 3.0]),
             other => panic!("{other:?}"),
         }
-        assert!(Expression::parse("'x' in ['x', 'y'] and not 1 > 2").unwrap().eval_bool(&ctx()).unwrap());
-        assert!(!Expression::parse("3 if False else 0").unwrap().eval_bool(&ctx()).unwrap());
+        assert!(Expression::from_python("'x' in ['x', 'y'] and not 1 > 2").unwrap().eval_bool(&ctx()).unwrap());
+        assert!(!Expression::from_python("3 if False else 0").unwrap().eval_bool(&ctx()).unwrap());
     }
 }

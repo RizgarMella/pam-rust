@@ -8,10 +8,18 @@
 //! `MEASURE seconds=<s> peak_mb=<MB> exit=<code>`. Memory is the peak
 //! resident set size the operating system records for the command (and any
 //! processes it waits for). Works on Linux and macOS.
-use std::process::Command;
-use std::time::Instant;
 
+#[cfg(not(unix))]
 fn main() {
+    eprintln!("measure: only for Linux and macOS");
+    std::process::exit(2);
+}
+
+#[cfg(unix)]
+fn main() {
+    use std::process::Command;
+    use std::time::Instant;
+
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((program, rest)) = args.split_first() else {
         eprintln!("usage: measure COMMAND [ARGS...]");

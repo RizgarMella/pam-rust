@@ -295,8 +295,8 @@ pub fn run(src: &str, out: &str) -> Result<()> {
     let mut m = ChoiceMNL::new(&mut pop, od.clone(), &zdf)?;
     m.set_seed(7_u64);
     m.configure(
-        "[0,-1] + (np.array([0,2]) * (person.attributes['subpopulation']=='poor')) + ([-0.05,-0.07] * od['time', person.home.area]) + (0.4 * np.log(zones['jobs']))",
-        "act.act=='work'",
+        "[0, -1] + [0, 2] * (person.subpopulation == \"poor\") + [-0.05, -0.07] * od.time(from: person.home.area) + 0.4 * ln(zones.jobs)",
+        "activity.type == \"work\"",
     )?;
     {
         let sel = m.selections(&pop)?;
@@ -315,10 +315,10 @@ pub fn run(src: &str, out: &str) -> Result<()> {
     let mut m = ChoiceMNL::new(&mut pop, od.clone(), &zdf)?;
     m.set_seed(17_u64);
     m.set_utility(Utility::mode_exprs(&[
-        ("car", "-0.05 * od['time', person.home.area, :, mode] + 0.4 * np.log(zones['schools'])"),
-        ("bus", "-1 - 0.07 * od['time', person.home.area, :, mode] + (act.act == 'education') * 2"),
+        ("car", "-0.05 * od.time(from: person.home.area, by: mode) + 0.4 * ln(zones.schools)"),
+        ("bus", "-1 - 0.07 * od.time(from: person.home.area, by: mode) + (activity.type == \"education\") * 2"),
     ])?);
-    m.set_scope(Scope::expr("act.act in ['education', 'shop', 'visit']")?);
+    m.set_scope(Scope::expr("activity.type in [\"education\", \"shop\", \"visit\"]")?);
     m.apply(&mut pop, true, true, false, ApplyModeTo::PreviousLeg)?;
     dump(&mut text, &pop, "choice applied modes");
 

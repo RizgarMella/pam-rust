@@ -50,6 +50,7 @@ The commands and options of the Python tool are all here, with more added:
 
 ```sh
 pam check plans.xml                              # problems to fix before a long run
+pam report plots plans.xml report.html           # interactive charts, one page
 pam report summary plans.xml -k subpopulation
 pam report benchmarks plans.xml out_dir --by purpose,departure_hour
 pam report stringify plans.xml
@@ -64,6 +65,7 @@ pam chain plans.xml out.xml --crop_to area.geojson --sample_size 0.1 --seed 1 --
 pam convert plans.xml population.jsonl.gz        # or a diary .csv in, or tables.parquet out
 pam run scenario.toml                            # a whole run from one file
 pam regroup plans.xml regrouped.xml -h hid
+pam formula "np.log(zones['jobs'])"              # a Python choice expression as a formula
 ```
 
 - **`check`** reads a population once and reports what would break or
@@ -71,6 +73,12 @@ pam regroup plans.xml regrouped.xml -h hid
   location, missing weights) and what is worth knowing (scattered
   households, the extent of the coordinates, the activities, modes and
   attributes present). It exits with an error if there are problems.
+- **`report plots`** writes one HTML page, with nothing to install and
+  nothing fetched: what people are doing through the day, when and how
+  they travel, how long it takes, and a sample of plans. Charts answer to
+  the pointer and the keyboard, each has a table of its numbers, and the
+  page follows the light or dark setting of the device. Like the other
+  reports it reads a household at a time (11 MB for 60,000 people).
 - **`chain`** runs crop, sample, wipe links and snap (whichever are asked
   for) in one pass over the input, with no files in between.
 - **`convert`** copies a population between formats, chosen by file name:
@@ -151,7 +159,7 @@ fn main() -> pam::Result<()> {
 ```
 
 `examples/quickstart.rs` goes from a travel diary to MATSim xml,
-`examples/plots.rs` writes the plots and the travel map for a plans file, and
+`examples/plots.rs` writes single figures and the travel map for a plans file, and
 `examples/memcheck.rs` reports the memory a plans file takes.
 
 ### Working within a memory budget
@@ -197,7 +205,7 @@ zone to facility join.
 | `pam.planner` | `pam::planner` (`choice_location`, `od`, `zones`, `ipf`, `clustering`, `encoder`) |
 | `pam.array` | `pam::array` |
 | `pam.report` | `pam::report` (`summary`, `benchmarks`, `stringify`) |
-| `pam.plot` | `pam::plot` (SVG output, HTML travel map) |
+| `pam.plot` | `pam::plot` (interactive HTML report, SVG figures, HTML travel map) |
 | pickling | `pam::store` |
 | DTD validation | `pam::validate` |
 | GeoPackage, GeoParquet | `pam::geoformats` |

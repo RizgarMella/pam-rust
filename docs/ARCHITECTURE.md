@@ -61,7 +61,7 @@ src/
   planner/          choice models, OD data, zones, IPF, clustering, encoders, expr
   array/            plans as arrays
   report/           summary, benchmarks, stringify
-  plot/             SVG plots and the HTML travel map
+  plot/             the interactive report page, SVG figures and the HTML travel map
 
   -- shared --
   pipeline.rs       household sources, steps and running them (section 4)
@@ -261,9 +261,14 @@ go through the `log` crate, and the command line decides how to show them.
   `FacilitySamplerOptions`.
 - **Closures for behaviour.** Probabilities, filters, utilities and scopes
   that Python takes as functions are closures. Utilities and scopes can
-  also be given as text, evaluated by a small interpreter
-  (`planner/expr.rs`) covering the usual expressions. Python evaluates such
-  text with `eval`, which cannot be carried over.
+  also be given as text: formulas (`planner/formula.rs`), a small language
+  of this crate's own in which a utility reads
+  `0.4 * ln(zones.jobs) - 0.05 * od.time(from: person.home.area)`.
+  Mistakes in a formula are reported when it is read, by name, and not
+  part way through a run. The Python package evaluates Python text with
+  `eval`; `planner/expr.rs` still reads that form, into the same tree, so
+  that `formula::from_python` (and `pam formula`) can rewrite an existing
+  model and the two forms can be shown to give the same numbers.
 - **Tables.** `read::Frame` is a column table that infers types as pandas
   does on reading; `table::Table` is a row table that formats as pandas
   does on writing.
@@ -273,7 +278,11 @@ go through the `log` crate, and the command line decides how to show them.
 - **Optional features.** `gpkg` (GeoPackage, bundles SQLite) and
   `geoparquet` (GeoParquet output, parquet input). Without them the
   functions exist and return an error naming the feature.
-- **Plots** are generated as SVG text, with no plotting dependency.
+- **Plots.** The report page (`plot/report.rs`) is one HTML file: the
+  numbers are gathered a household at a time, embedded as JSON, and drawn
+  by about 300 lines of script in the page (`plot/report.html`), with no
+  library and nothing fetched from the internet, so it opens anywhere and
+  can be emailed. Single figures are generated as SVG text.
 
 ## 8. Tests
 

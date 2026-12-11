@@ -1,4 +1,4 @@
-# Builds what people install when a version tag (v0.5.0, say) is pushed:
+# Builds what people install when a version tag (v0.6.0, say) is pushed:
 # the `pam` program for Linux, macOS and Windows, and Python wheels.
 # They are attached to a GitHub release for the tag.
 #

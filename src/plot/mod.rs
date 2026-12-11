@@ -1,7 +1,11 @@
-//! Plots, rendered as standalone SVG documents.
+//! Plots: an interactive HTML report on a population ([`report`]), and
+//! single figures as standalone SVG documents.
 pub mod extra;
 pub mod plans;
+pub mod report;
 pub mod stats;
+
+pub use report::PlotReport;
 
 pub use extra::{
     ColourBy, TourMeasure, plot_activity_breakdown_area_tiles, plot_activity_duration, plot_leg_duration,

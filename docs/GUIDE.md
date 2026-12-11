@@ -343,6 +343,22 @@ activities, the classic discrete choice model.
 Summing the probabilities gives the expected number choosing each
 alternative, which is what you compare with observed totals.
 
+Utilities and scopes are written as formulas. This one gives two modes
+(car, then bus) a utility in every zone: bus starts 1 lower, people in
+the "poor" subpopulation lean 2 towards bus, each minute of travel costs
+0.05 by car and 0.07 by bus, and zones with more jobs attract more.
+
+```text
+[0, -1] + [0, 2] * (person.subpopulation == "poor")
+    - [0.05, 0.07] * od.time(from: person.home.area)
+    + 0.4 * ln(zones.jobs)
+```
+
+with the scope `activity.type == "work"`. A list has one value for each
+mode and a zones column one for each zone, so the result is a table of
+zones by modes. `src/planner/formula.rs` lists everything a formula can
+use; `pam formula` rewrites expressions written for the Python package.
+
 The utilities of every person for every alternative make a large table. For
 big populations the model can be run in batches of home zones, keeping only
 the choices and totals (`ChoiceModel::set_batching`).
@@ -368,6 +384,7 @@ generated stops fall with the densities they were drawn from.
 | Benchmarks | weighted trips by mode, distance band, duration band, departure hour and purpose | `report/benchmarks.rs` |
 | OD matrices | journeys from each zone to each zone, optionally by mode, purpose, time or person attribute | `write/matrices.rs` |
 | Tables | households, people, legs and activities as csv, and as map layers where there are points | `write/diary.rs` |
+| Report page | interactive charts of the day, of travel and of a sample of plans, as one HTML file | `plot/report.rs` |
 | Plan plots | a person's or household's day as bars | `plot/plans.rs` |
 | Time plots | how many are doing what, or travelling how, through the day | `plot/stats.rs` |
 | Travel map | every leg on a map, coloured by mode or purpose | `plot/extra.rs` |

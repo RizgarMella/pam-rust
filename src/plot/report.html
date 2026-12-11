@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Population report</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.05);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2;
+  --other: #a3a3a3; --travel: #c9c9c9;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.07);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef;
+    --other: #6f6f6f; --travel: #4d4d4d;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 2px; }
+.sub { color: var(--ink-2); margin: 0 0 20px; overflow-wrap: anywhere; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.tile { padding: 12px 14px; }
+.tile .label { color: var(--ink-2); font-size: 12.5px; }
+.tile .value { font-size: 24px; font-weight: 600; margin-top: 2px; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.card { padding: 16px 16px 12px; min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+@media (max-width: 820px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+.head { display: flex; align-items: flex-start; gap: 12px; }
+.head h2 { font-size: 15px; font-weight: 600; margin: 0; flex: 1; }
+.head p { margin: 2px 0 0; color: var(--ink-2); font-size: 12.5px; font-weight: 400; }
+button.view { font: inherit; font-size: 12.5px; color: var(--ink-2); background: none; border: 1px solid var(--border); border-radius: 6px; padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+button.view:hover, button.view:focus-visible { background: var(--wash); color: var(--ink); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 2px; color: var(--ink-2); font-size: 12.5px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.legend i.line { height: 2px; width: 14px; border-radius: 1px; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--ink-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+svg text.name { fill: var(--ink); font-size: 12.5px; }
+svg text.val { fill: var(--ink); font-size: 12px; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.base { stroke: var(--axis); stroke-width: 1; }
+.cross { stroke: var(--ink-2); stroke-width: 1; }
+.hit { fill: transparent; }
+.mark { transition: opacity .1s; }
+.dim .mark:not(.on) { opacity: .45; }
+#tip { position: fixed; z-index: 5; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.16); padding: 8px 10px; font-size: 12.5px; max-width: 260px; display: none; }
+#tip .t { color: var(--ink-2); margin-bottom: 4px; }
+#tip .r { display: flex; align-items: center; gap: 8px; }
+#tip .r i { width: 12px; height: 3px; border-radius: 1px; flex: none; }
+#tip .r b { font-weight: 600; font-variant-numeric: tabular-nums; }
+#tip .r span { color: var(--ink-2); margin-left: auto; padding-left: 12px; }
+.tablewrap { overflow-x: auto; margin-top: 8px; max-height: 340px; overflow-y: auto; }
+table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; width: 100%; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--ink-2); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
+.note { color: var(--ink-2); font-size: 12.5px; margin-top: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="sub" id="sub"></p>
+  <div class="tiles" id="tiles"></div>
+  <div class="cards" id="cards"></div>
+  <p class="note" id="note"></p>
+</main>
+<div id="tip" role="status"></div>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const SVG = "http://www.w3.org/2000/svg";
+const SLOTS = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7"];
+const fmt = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const fmt1 = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
+const big = v => (Math.abs(v) >= 10000 ? compact.format(v) : fmt.format(v));
+const clock = h => String(Math.floor(h) % 24).padStart(2, "0") + ":" + String(Math.round((h % 1) * 60)).padStart(2, "0");
+
+// A colour belongs to a name for the whole page: activities take the slots in
+// the order the report lists them, modes likewise, and "other" is always grey.
+function colours(names) {
+  const map = new Map();
+  let next = 0;
+  for (const n of names) {
+    if (n === "other") map.set(n, "var(--other)");
+    else if (n === "travelling") map.set(n, "var(--travel)");
+    else map.set(n, `var(${SLOTS[next++ % SLOTS.length]})`);
+  }
+  return map;
+}
+const ACT = colours(D.day.series.map(s => s.name));
+const MODE = colours(D.modes.map(m => m.name));
+
+function h(tag, attrs, text) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function s(tag, attrs, text) {
+  const e = document.createElementNS(SVG, tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+const tip = document.getElementById("tip");
+function showTip(ev, title, rows) {
+  tip.replaceChildren();
+  if (title) tip.append(h("div", { class: "t" }, title));
+  for (const r of rows) {
+    const row = h("div", { class: "r" });
+    if (r.colour) { const key = h("i"); key.style.background = r.colour; row.append(key); }
+    row.append(h("b", {}, r.value));
+    if (r.name) row.append(h("span", {}, r.name));
+    tip.append(row);
+  }
+  tip.style.display = "block";
+  const w = tip.offsetWidth, ht = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if (y + ht > innerHeight - 8) y = ev.clientY - ht - 14;
+  tip.style.left = Math.max(8, x) + "px";
+  tip.style.top = Math.max(8, y) + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+// the same details for a pointer and for the keyboard
+function details(node, label, show) {
+  node.setAttribute("tabindex", "0");
+  node.setAttribute("role", "img");
+  node.setAttribute("aria-label", label);
+  node.addEventListener("pointermove", show);
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("focus", () => { const b = node.getBoundingClientRect(); show({ clientX: b.right, clientY: b.top }); });
+  node.addEventListener("blur", hideTip);
+}
+
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+function ticks(max, n) {
+  const out = [];
+  for (let i = 0; i <= n; i++) out.push(max * i / n);
+  return out;
+}
+
+function card(parent, title, subtitle, wide) {
+  const c = h("section", { class: "card" + (wide ? " wide" : "") });
+  const head = h("div", { class: "head" });
+  const h2 = h("h2", {}, title);
+  if (subtitle) h2.append(h("p", {}, subtitle));
+  const button = h("button", { class: "view", type: "button", "aria-pressed": "false" }, "Table");
+  head.append(h2, button);
+  const legend = h("div", { class: "legend" });
+  const plot = h("div");
+  const table = h("div", { class: "tablewrap", hidden: "" });
+  button.addEventListener("click", () => {
+    const on = table.hasAttribute("hidden");
+    table.toggleAttribute("hidden", !on);
+    plot.toggleAttribute("hidden", on);
+    legend.toggleAttribute("hidden", on);
+    button.textContent = on ? "Chart" : "Table";
+    button.setAttribute("aria-pressed", String(on));
+  });
+  c.append(head, legend, plot, table);
+  parent.append(c);
+  return { plot, legend, table };
+}
+function legend(node, items, line) {
+  node.replaceChildren();
+  for (const [name, colour] of items) {
+    const item = h("span");
+    const key = h("i", line ? { class: "line" } : {});
+    key.style.background = colour;
+    item.append(key, document.createTextNode(name));
+    node.append(item);
+  }
+}
+function table(node, header, rows) {
+  const t = h("table"), head = h("tr");
+  for (const x of header) head.append(h("th", {}, x));
+  const thead = h("thead");
+  thead.append(head);
+  t.append(thead);
+  const body = t.appendChild(h("tbody"));
+  for (const r of rows) {
+    const tr = h("tr");
+    for (const x of r) tr.append(h("td", {}, String(x)));
+    body.append(tr);
+  }
+  node.replaceChildren(t);
+}
+
+// frame: an svg with a left axis of values and a bottom axis of hours
+function frame(plot, height, left, yMax, yLabel, hours, yFormat) {
+  const W = Math.max(280, plot.clientWidth), H = height, top = 10, bottom = 26, right = 12;
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+  const x = v => left + (v / hours) * (W - left - right);
+  const y = v => top + (1 - v / yMax) * (H - top - bottom);
+  for (const t of ticks(yMax, 4)) {
+    svg.append(s("line", { class: t === 0 ? "base" : "grid", x1: left, x2: W - right, y1: y(t), y2: y(t) }));
+    svg.append(s("text", { x: left - 6, y: y(t) + 4, "text-anchor": "end" }, yFormat(t)));
+  }
+  const step = W < 640 ? 6 : 3;
+  for (let hr = 0; hr <= hours; hr += step) {
+    svg.append(s("text", { x: x(hr), y: H - 8, "text-anchor": hr === 0 ? "start" : hr === hours ? "end" : "middle" }, clock(hr)));
+  }
+  plot.replaceChildren(svg);
+  return { svg, x, y, W, H, top, bottom, left, right };
+}
+// crosshair: snaps to the nearest of n positions and reports it
+function crosshair(f, n, xOf, show) {
+  const line = s("line", { class: "cross", y1: f.top, y2: f.H - f.bottom, visibility: "hidden" });
+  const hit = s("rect", { class: "hit", x: f.left, y: f.top, width: f.W - f.left - f.right, height: f.H - f.top - f.bottom });
+  f.svg.append(line, hit);
+  const move = ev => {
+    const box = f.svg.getBoundingClientRect();
+    const px = (ev.clientX - box.left) * (f.W / box.width);
+    let best = 0;
+    for (let i = 1; i < n; i++) if (Math.abs(xOf(i) - px) < Math.abs(xOf(best) - px)) best = i;
+    line.setAttribute("x1", xOf(best)); line.setAttribute("x2", xOf(best));
+    line.setAttribute("visibility", "visible");
+    show(ev, best);
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerdown", move);
+  hit.addEventListener("pointerleave", () => { line.setAttribute("visibility", "hidden"); hideTip(); });
+}
+
+function dayChart(c) {
+  const series = D.day.series, n = series[0] ? series[0].values.length : 0, bin = D.day.bin_minutes / 60;
+  const totals = Array.from({ length: n }, (_, i) => series.reduce((a, sr) => a + sr.values[i], 0));
+  const share = (sr, i) => (totals[i] > 0 ? (100 * sr.values[i]) / totals[i] : 0);
+  legend(c.legend, series.map(sr => [sr.name, ACT.get(sr.name)]));
+  table(c.table, ["Time", ...series.map(sr => sr.name)],
+    Array.from({ length: n }, (_, i) => [clock(i * bin), ...series.map(sr => fmt1.format(share(sr, i)) + "%")]));
+  return () => {
+    const f = frame(c.plot, 300, 40, 100, "", 24, v => v + "%");
+    const xOf = i => f.x((i + 0.5) * bin);
+    const below = new Array(n).fill(0);
+    for (const sr of series) {
+      const topEdge = [], bottomEdge = [];
+      for (let i = 0; i < n; i++) {
+        const v = share(sr, i);
+        bottomEdge.push([xOf(i), f.y(below[i])]);
+        below[i] += v;
+        topEdge.push([xOf(i), f.y(below[i])]);
+      }
+      const path = "M" + topEdge.map(p => p.join(",")).join("L") + "L" + bottomEdge.reverse().map(p => p.join(",")).join("L") + "Z";
+      // a thin gap in the surface colour keeps neighbouring bands apart
+      f.svg.append(s("path", { d: path, fill: ACT.get(sr.name), stroke: "var(--surface)", "stroke-width": 1.5, "stroke-linejoin": "round" }));
+    }
+    crosshair(f, n, xOf, (ev, i) => showTip(ev, clock(i * bin) + " to " + clock((i + 1) * bin),
+      series.map(sr => ({ colour: ACT.get(sr.name), value: fmt1.format(share(sr, i)) + "%", name: sr.name })).filter(r => r.value !== "0.0%").reverse()));
+  };
+}
+
+function departuresChart(c) {
+  const series = D.departures.series, n = 24;
+  const max = niceMax(Math.max(1, ...series.flatMap(sr => sr.values)));
+  legend(c.legend, series.map(sr => [sr.name, MODE.get(sr.name)]), true);
+  table(c.table, ["Hour", ...series.map(sr => sr.name)],
+    Array.from({ length: n }, (_, i) => [clock(i), ...series.map(sr => fmt.format(sr.values[i]))]));
+  return () => {
+    const f = frame(c.plot, 280, 48, max, "", 24, big);
+    const xOf = i => f.x(i + 0.5);
+    for (const sr of series) {
+      const d = "M" + sr.values.map((v, i) => xOf(i) + "," + f.y(v)).join("L");
+      f.svg.append(s("path", { d, fill: "none", stroke: MODE.get(sr.name), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    }
+    crosshair(f, n, xOf, (ev, i) => showTip(ev, clock(i) + " to " + clock(i + 1),
+      series.map(sr => ({ colour: MODE.get(sr.name), value: fmt.format(sr.values[i]), name: sr.name })).sort((a, b) => parseFloat(b.value.replace(/,/g, "")) - parseFloat(a.value.replace(/,/g, "")))));
+  };
+}
+
+// rows: [{name, value, colour, label, extra}] as horizontal bars from one baseline
+function barsChart(c, rows, unit, header) {
+  table(c.table, header, rows.map(r => [r.name, ...r.cells]));
+  return () => {
+    const W = Math.max(280, c.plot.clientWidth), rowH = 30, top = 4;
+    const H = top + rows.length * rowH + 4;
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+    const measure = s("text", { class: "name" }); svg.append(measure);
+    c.plot.replaceChildren(svg);
+    let left = 0;
+    for (const r of rows) { measure.textContent = r.name; left = Math.max(left, measure.getComputedTextLength()); }
+    measure.remove();
+    left = Math.min(left + 12, W * 0.4);
+    const max = Math.max(...rows.map(r => r.value), 1e-9), room = 64;
+    const x = v => left + (v / max) * (W - left - room);
+    svg.append(s("line", { class: "base", x1: left, x2: left, y1: top, y2: H - 4 }));
+    rows.forEach((r, i) => {
+      const cy = top + i * rowH + rowH / 2, w = Math.max(x(r.value) - left, r.value > 0 ? 2 : 0), t = 14, rad = Math.min(4, w);
+      const g = s("g", { class: "mark" });
+      g.append(s("text", { class: "name", x: left - 8, y: cy + 4, "text-anchor": "end" }, r.name));
+      // square at the baseline, rounded at the data end
+      g.append(s("path", { fill: r.colour, d: `M${left},${cy - t / 2}h${w - rad}a${rad},${rad} 0 0 1 ${rad},${rad}v${t - 2 * rad}a${rad},${rad} 0 0 1 ${-rad},${rad}h${-(w - rad)}z` }));
+      g.append(s("text", { class: "val", x: left + w + 6, y: cy + 4 }, r.label));
+      g.append(s("rect", { class: "hit", x: 0, y: cy - rowH / 2, width: W, height: rowH }));
+      details(g, `${r.name}: ${r.label} ${unit}`, ev => showTip(ev, r.name, r.tip));
+      svg.append(g);
+    });
+  };
+}
+
+function durationsChart(c) {
+  const edges = D.durations.edges, counts = D.durations.counts, n = counts.length;
+  const total = counts.reduce((a, b) => a + b, 0) || 1;
+  const name = i => (i === n - 1 ? edges[i] + " min or more" : edges[i] + " to " + edges[i + 1] + " min");
+  const max = niceMax(Math.max(...counts, 1));
+  table(c.table, ["Trip time", "Trips", "Share"], counts.map((v, i) => [name(i), fmt.format(v), fmt1.format(100 * v / total) + "%"]));
+  return () => {
+    const W = Math.max(280, c.plot.clientWidth), H = 260, top = 10, bottom = 26, left = 48, right = 12;
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+    const y = v => top + (1 - v / max) * (H - top - bottom), band = (W - left - right) / n;
+    for (const t of ticks(max, 4)) {
+      svg.append(s("line", { class: t === 0 ? "base" : "grid", x1: left, x2: W - right, y1: y(t), y2: y(t) }));
+      svg.append(s("text", { x: left - 6, y: y(t) + 4, "text-anchor": "end" }, big(t)));
+    }
+    const every = W < 640 ? 6 : 3;
+    counts.forEach((v, i) => {
+      const bw = Math.min(24, Math.max(band - 2, 1)), bx = left + i * band + (band - bw) / 2, bh = y(0) - y(v), rad = Math.min(4, bh, bw / 2);
+      const g = s("g", { class: "mark" });
+      if (bh > 0) g.append(s("path", { fill: "var(--s1)", d: `M${bx},${y(0)}v${-(bh - rad)}a${rad},${rad} 0 0 1 ${rad},${-rad}h${bw - 2 * rad}a${rad},${rad} 0 0 1 ${rad},${rad}v${bh - rad}z` }));
+      g.append(s("rect", { class: "hit", x: left + i * band, y: top, width: band, height: H - top - bottom }));
+      details(g, `${name(i)}: ${fmt.format(v)} trips`, ev => showTip(ev, name(i), [{ value: fmt.format(v), name: "trips" }, { value: fmt1.format(100 * v / total) + "%", name: "of trips" }]));
+      svg.append(g);
+      if (i % every === 0 && left + i * band < W - right - 90) svg.append(s("text", { x: left + i * band, y: H - 8, "text-anchor": i === 0 ? "start" : "middle" }, edges[i]));
+    });
+    svg.append(s("text", { x: W - right, y: H - 8, "text-anchor": "end" }, edges[n - 1] + "+ min"));
+    c.plot.replaceChildren(svg);
+  };
+}
+
+function plansChart(c) {
+  const plans = D.plans, hours = Math.max(24, Math.ceil(Math.max(0, ...plans.flatMap(p => p.parts.map(q => q[3]))) / 3600));
+  const used = new Set(plans.flatMap(p => p.parts.filter(q => q[0] === "a").map(q => ACT.has(q[1]) ? q[1] : "other")));
+  legend(c.legend, [...ACT].filter(([n]) => used.has(n) || n === "travelling"));
+  table(c.table, ["Person", "Plan"], plans.map(p => [p.id, p.parts.map(q => `${q[1]} ${clock(q[2] / 3600)} to ${clock(q[3] / 3600)}`).join(", ")]));
+  return () => {
+    const W = Math.max(280, c.plot.clientWidth), rowH = 18, top = 4, bottom = 26, right = 12;
+    const H = top + plans.length * rowH + bottom;
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+    c.plot.replaceChildren(svg);
+    const measure = s("text", {}); svg.append(measure);
+    let left = 0;
+    for (const p of plans) { measure.textContent = p.id; left = Math.max(left, measure.getComputedTextLength()); }
+    measure.remove();
+    left = Math.min(left + 10, W * 0.3);
+    const x = v => left + (v / (hours * 3600)) * (W - left - right);
+    const step = W < 480 ? 6 : 3;
+    for (let hr = 0; hr <= hours; hr += step) {
+      svg.append(s("line", { class: "grid", x1: x(hr * 3600), x2: x(hr * 3600), y1: top, y2: H - bottom }));
+      svg.append(s("text", { x: x(hr * 3600), y: H - 8, "text-anchor": hr === 0 ? "start" : hr + step > hours ? "end" : "middle" }, clock(hr)));
+    }
+    plans.forEach((p, i) => {
+      const cy = top + i * rowH + rowH / 2;
+      const label = s("text", { x: left - 6, y: cy + 4, "text-anchor": "end" }, p.id);
+      svg.append(label);
+      if (label.getComputedTextLength() > left - 6) { label.setAttribute("textLength", left - 8); label.setAttribute("lengthAdjust", "spacingAndGlyphs"); }
+      for (const q of p.parts) {
+        const act = q[0] === "a", x0 = x(Math.max(0, q[2])), x1 = x(Math.min(hours * 3600, q[3]));
+        if (!(x1 > x0)) continue;
+        const t = act ? 12 : 4, gap = act ? 1 : 0;
+        const colour = act ? (ACT.get(q[1]) || "var(--other)") : "var(--travel)";
+        const g = s("g", { class: "mark" });
+        g.append(s("rect", { x: x0 + gap, y: cy - t / 2, width: Math.max(x1 - x0 - 2 * gap, 0.75), height: t, rx: act ? 2 : 0, fill: colour }));
+        g.append(s("rect", { class: "hit", x: x0, y: cy - rowH / 2, width: Math.max(x1 - x0, 3), height: rowH }));
+        const what = (act ? "" : "travel by ") + q[1], when = clock(q[2] / 3600) + " to " + clock(q[3] / 3600);
+        details(g, `${p.id}: ${what}, ${when}`, ev => showTip(ev, p.id, [{ colour, value: what }, { value: when, name: fmt.format((q[3] - q[2]) / 60) + " min" }]));
+        svg.append(g);
+      }
+    });
+  };
+}
+
+function build() {
+  document.title = D.title;
+  document.getElementById("title").textContent = D.title;
+  document.getElementById("sub").textContent = D.source;
+  const tiles = document.getElementById("tiles");
+  for (const [label, value] of [
+    ["Households", big(D.households)], ["People", big(D.people)], ["Trips", big(D.trips)],
+    ["Trips per person", fmt1.format(D.people ? D.trips / D.people : 0)],
+    ["Average trip", fmt.format(D.trip_minutes) + " min"],
+    ["Travel per person", fmt.format(D.people ? D.travel_minutes / D.people : 0) + " min"],
+  ]) {
+    const t = h("div", { class: "tile" });
+    t.append(h("div", { class: "label" }, label), h("div", { class: "value" }, value));
+    tiles.append(t);
+  }
+  const cards = document.getElementById("cards"), draw = [];
+  if (D.people > 0) {
+    draw.push(dayChart(card(cards, "What people are doing through the day", "Share of people in each activity, in " + D.day.bin_minutes + " minute steps", true)));
+    if (D.trips > 0) {
+      draw.push(departuresChart(card(cards, "When trips start", "Trips starting in each hour, by mode")));
+      const tripTotal = D.modes.reduce((a, m) => a + m.trips, 0) || 1;
+      draw.push(barsChart(card(cards, "Trips by mode", "Share of all trips"), D.modes.map(m => ({
+        name: m.name, value: m.trips, colour: MODE.get(m.name), label: fmt1.format(100 * m.trips / tripTotal) + "%",
+        cells: [fmt.format(m.trips), fmt1.format(100 * m.trips / tripTotal) + "%", fmt.format(m.minutes)],
+        tip: [{ value: fmt.format(m.trips), name: "trips" }, { value: fmt1.format(100 * m.trips / tripTotal) + "%", name: "of trips" }, { value: fmt.format(m.minutes) + " min", name: "average" }],
+      })), "of trips", ["Mode", "Trips", "Share", "Average minutes"]));
+      draw.push(durationsChart(card(cards, "How long trips take", "Trips by time taken, in " + (D.durations.edges[1] - D.durations.edges[0]) + " minute steps")));
+    }
+    draw.push(barsChart(card(cards, "Time spent on each activity", "Hours per person"), D.activities.map(a => ({
+      name: a.name, value: a.hours / D.people, colour: ACT.get(a.name) || "var(--other)", label: fmt1.format(a.hours / D.people) + " h",
+      cells: [fmt.format(a.count), fmt1.format(a.hours / D.people), fmt1.format(a.count ? a.hours / a.count : 0)],
+      tip: [{ value: fmt1.format(a.hours / D.people) + " h", name: "per person" }, { value: fmt.format(a.count), name: "times" }, { value: fmt1.format(a.count ? a.hours / a.count : 0) + " h", name: "each time" }],
+    })), "per person", ["Activity", "Times", "Hours per person", "Hours each time"]));
+    draw.push(plansChart(card(cards, "A sample of plans", "The first " + D.plans.length + " people in the file. Thin grey bars are travel.", true)));
+  }
+  document.getElementById("note").textContent = D.note;
+  const all = () => draw.forEach(f => f());
+  all();
+  let timer;
+  addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(all, 120); });
+}
+build();
+</script>
+</body>
+</html>
