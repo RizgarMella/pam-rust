@@ -540,7 +540,9 @@ impl Population {
         let people = people.map(model::frame).transpose()?;
         let households = households.map(model::frame).transpose()?;
         let inner = py
-            .detach(move || pam::read::load_travel_diary(trips, people, households, &pam::read::DiaryOptions::default()))
+            .detach(move || {
+                pam::read::load_travel_diary(trips, people, households, &pam::read::DiaryOptions::default())
+            })
             .map_err(err)?;
         Ok(Population { inner, household_key: household_key.to_string() })
     }
@@ -632,7 +634,9 @@ impl Population {
     fn activity_counts(&self, activity: &str) -> Vec<usize> {
         self.inner
             .people()
-            .map(|(_, _, person)| person.activities().filter(|a| a.act.as_ref().is_some_and(|t| t.as_str() == activity)).count())
+            .map(|(_, _, person)| {
+                person.activities().filter(|a| a.act.as_ref().is_some_and(|t| t.as_str() == activity)).count()
+            })
             .collect()
     }
     /// Call every leg by one of `modes` a leg by `to`.
@@ -721,8 +725,11 @@ impl Population {
         let mut located = 0;
         for (position, person) in self.inner.people_mut().enumerate() {
             let Some(i) = places.get(&position) else { continue };
-            let location =
-                pam::Location { area: Some(areas[*i].as_str().into()), loc: Some(pam::Point::new(x[*i], y[*i])), link: None };
+            let location = pam::Location {
+                area: Some(areas[*i].as_str().into()),
+                loc: Some(pam::Point::new(x[*i], y[*i])),
+                link: None,
+            };
             for a in person.activities_mut() {
                 if a.act.as_ref().is_some_and(|t| t.as_str() == activity) {
                     a.location = location.clone();

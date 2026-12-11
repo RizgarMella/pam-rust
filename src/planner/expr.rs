@@ -457,7 +457,13 @@ fn od_measures(e: &Expr, found: &mut Vec<String>) -> bool {
         Expr::Num(_) | Expr::Str(_) | Expr::Slice => true,
         // `od` by itself, not subscripted: what is read from it cannot be told
         Expr::Name(n) => n != "od",
-        Expr::List(items) => items.iter().fold(true, |known, i| od_measures(i, found) && known),
+        Expr::List(items) => {
+            let mut known = true;
+            for i in items {
+                known = od_measures(i, found) && known;
+            }
+            known
+        }
         Expr::Neg(a) | Expr::Not(a) => od_measures(a, found),
         Expr::Bin(_, a, b) | Expr::And(a, b) | Expr::Or(a, b) => {
             let (a, b) = (od_measures(a, found), od_measures(b, found));
