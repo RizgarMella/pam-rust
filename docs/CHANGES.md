@@ -1,4 +1,4 @@
-# Versions 0.3 to 0.6: its own library, no longer a copy
+# Versions 0.3 to 0.7: its own library, no longer a copy
 
 Up to version 0.2 this crate aimed to give the same output files as the
 Python package `cml-pam` 0.4.0, byte for byte, and carried code whose only
@@ -288,7 +288,98 @@ The first run of the tests on GitHub failed in two places, both fixed:
 an example that measures memory did not build on Windows, and a newer
 Rust than the one used here flagged one loop.
 
-## 8. Considered and left as they are
+## 8. Version 0.7: models on a population in memory, from Python
+
+Until now the Python module worked on files, and the choice model, the
+travel data and the facility sampler could only be reached from Rust. A
+program that builds its own inputs (a demand model that prepares travel
+times, matches diaries to households and calibrates against observed
+totals) could not use them without writing Rust. Version 0.7 is what such
+a program needs. None of it is particular to one program.
+
+### Travel data is held as it is given
+
+`planner/od.rs` held every measure and mode in one array, in full. For
+6,856 zones, 15 measures and 4 modes that is 22.6 GB, whatever is in it.
+Each measure by a mode is now held on its own, in the form the caller
+gives it in:
+
+| Given with | Held as | Size |
+| --- | --- | --- |
+| `set_matrix` | in full | origins by destinations |
+| `set_by_destination` | by destination: one value for each destination, the same from every origin | destinations |
+| never given (`OD::unfilled`) | not held | nothing |
+
+A total by destination, or a price at a destination that a calibration
+adjusts, is by destination by its meaning. A measure a model never reads
+does not have to be given.
+
+The form is the caller's statement. **It is never worked out from the
+values.** An earlier design looked for matrices that were all zeros, or
+equal to another, and held those once. It was dropped: the memory a run
+took would have depended on what the numbers happened to be, so a matrix
+that is empty today and filled tomorrow would have changed the footprint
+of a run that had not otherwise changed. A matrix given in full is held
+in full, zeros or not, and `stored_values` and `dense_values` say what is
+held against what the same data would take in full.
+
+Reading what was not given is an error that names the measure and mode,
+never a zero. The choice model checks before it evaluates anyone:
+`Expression::od_measures` lists the measures a formula names (also
+`Utility`, `Scope`, `ChoiceModel::od_measures`, and `pam_rust.measures`),
+and `ChoiceModel::check_od` requires those. If a formula names a measure
+by something worked out as it runs, or the utility is a function, every
+measure is required.
+
+A copy of travel data shares its matrices with the original until one is
+written to, so giving the data to a model does not double it.
+
+**This changes the library interface**: `OD::data` is gone. `OD::new`
+still takes one array and holds every matrix in full, `at`, `get`,
+`from_origin` and `to_destination` read as before, and `to_dense` gives
+the array back.
+
+### Python classes for a population in memory
+
+`pam_rust.Population` could be read, summarised, sampled and written. It
+can now be built from tables (`Population.from_tables`: trips, people and
+households as dicts of columns), looked at as tables (`plans`, `people`,
+`person_attributes`, `activity_counts`), changed (`merge_modes`,
+`set_points`, `clear_points`, `set_home_from_attribute`,
+`locate_activities`, `sample_home_points`, `sample_locations`,
+`update_leg_locations`) and written as travel diary tables
+(`write_tables`).
+
+Three classes are new (`python/src/model.rs`):
+
+- `OD`: travel data, as above.
+- `ChoiceMNL`: the location and mode choice model on a population and
+  travel data, with batching, a seed, the choices made, the sum of the
+  probabilities of each alternative and, for small cases, every utility.
+- `FacilitySampler`: from a facilities file and a zones file.
+  `use_facilities_of("business", "work")` lets an activity type with no
+  facilities of its own draw from another's (also in Rust,
+  `FacilitySampler::use_facilities_of`).
+
+Arrays cross as bytes of 64 bit floats (`array.tobytes()` in,
+`numpy.frombuffer` out), so the module still does not depend on NumPy.
+
+The Python crate is now also a Rust library. An extension that has a
+model of its own, written against `pam`, depends on it, calls
+`pam_rust::register` to offer every class above from its own module, and
+adds its model working on the same `Population` and `OD` objects. Two
+separate extensions could not share them.
+
+### Checked
+
+Unit tests in `planner/od.rs` for each form, for what is not held and for
+copies; tests of the Python classes in `python/tests/test_pam_rust.py`,
+including a model refused for a measure that was not given and the same
+model run once it is. The Python package is now built, linted and tested
+on every change (`python` job in `.github/workflows/ci.yml`); before, it
+was built only for a release.
+
+## 9. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a
   particular centring rule. `tabled` centres differently, so swapping

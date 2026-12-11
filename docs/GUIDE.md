@@ -359,6 +359,15 @@ mode and a zones column one for each zone, so the result is a table of
 zones by modes. `src/planner/formula.rs` lists everything a formula can
 use; `pam formula` rewrites expressions written for the Python package.
 
+The travel data is held one measure and mode at a time, in the form it is
+given in: in full (a travel time: a value for each origin and
+destination), or by destination (a total or a price at each destination:
+one value whatever the origin, which takes one row). A measure the model
+does not read need not be given at all, and the model says before it
+starts if one it does read is missing. The form is always the caller's
+statement and never a guess from the values, so the memory a model takes
+does not change when a matrix that was empty is filled.
+
 The utilities of every person for every alternative make a large table. For
 big populations the model can be run in batches of home zones, keeping only
 the choices and totals (`ChoiceModel::set_batching`).

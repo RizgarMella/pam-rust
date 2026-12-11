@@ -451,6 +451,57 @@ pub(super) fn python_ast(source: &str) -> Result<Expr> {
     Ok(ast)
 }
 
+/// Collect the measures read from `od` under `e`. False if one of them cannot be told.
+fn od_measures(e: &Expr, found: &mut Vec<String>) -> bool {
+    match e {
+        Expr::Num(_) | Expr::Str(_) | Expr::Slice => true,
+        // `od` by itself, not subscripted: what is read from it cannot be told
+        Expr::Name(n) => n != "od",
+        Expr::List(items) => items.iter().fold(true, |known, i| od_measures(i, found) && known),
+        Expr::Neg(a) | Expr::Not(a) => od_measures(a, found),
+        Expr::Bin(_, a, b) | Expr::And(a, b) | Expr::Or(a, b) => {
+            let (a, b) = (od_measures(a, found), od_measures(b, found));
+            a && b
+        }
+        Expr::Attr(a, _) => od_measures(a, found),
+        Expr::Index(of, index) => {
+            let mut known = true;
+            if matches!(of.as_ref(), Expr::Name(n) if n == "od") {
+                // od[('time', zone)] and od['time', zone] are the same
+                let first = match index.first() {
+                    Some(Expr::List(items)) if index.len() == 1 => items.first(),
+                    other => other,
+                };
+                match first {
+                    Some(Expr::Str(measure)) => {
+                        if !found.contains(measure) {
+                            found.push(measure.clone());
+                        }
+                    }
+                    _ => known = false,
+                }
+            } else {
+                known = od_measures(of, found);
+            }
+            for i in index {
+                known = od_measures(i, found) && known;
+            }
+            known
+        }
+        Expr::Call(f, args) => {
+            let mut known = od_measures(f, found);
+            for a in args {
+                known = od_measures(a, found) && known;
+            }
+            known
+        }
+        Expr::IfElse(a, b, c) => {
+            let (a, b, c) = (od_measures(a, found), od_measures(b, found), od_measures(c, found));
+            a && b && c
+        }
+    }
+}
+
 impl Expression {
     /// Parse a formula in the native form (see [`super::formula`]).
     pub fn parse(source: &str) -> Result<Expression> {
@@ -459,6 +510,14 @@ impl Expression {
     /// The text the expression was parsed from.
     pub fn source(&self) -> &str {
         &self.source
+    }
+    /// The travel data measures the expression reads, such as `time` and `cost`, in the
+    /// order they first appear. `None` if that cannot be told from the text, because a
+    /// measure is named by something worked out when the expression is evaluated; a caller
+    /// then has to assume it may read any of them.
+    pub fn od_measures(&self) -> Option<Vec<String>> {
+        let mut found = Vec::new();
+        od_measures(&self.ast, &mut found).then_some(found)
     }
     /// Work out the value of the expression for the names in `ctx`.
     pub fn eval<'a>(&self, ctx: &Context<'a>) -> Result<Val<'a>> {

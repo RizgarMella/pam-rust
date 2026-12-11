@@ -1,8 +1,18 @@
 //! Python bindings: the Rust `pam` as the Python module `pam_rust`.
 //!
 //! Every function works on files and streams the population through, so
-//! memory stays small whatever the size of the population. `read` is the
-//! exception: it holds a population in memory, for interactive work.
+//! memory stays small whatever the size of the population.
+//!
+//! `Population` and the classes of [`model`] are the other way of working: a
+//! population held in memory, built from tables or read from a file, with
+//! travel data, a choice model and a facility sampler applied to it before it
+//! is written. A program that builds its own inputs uses these.
+//!
+//! The crate is also a Rust library (`register` adds everything to a module),
+//! so that an extension of its own can offer these classes together with
+//! models written against `pam` that work on the same objects.
+pub mod model;
+
 use pam::core::{Household, Population as PamPopulation};
 use pam::error::PamError;
 use pam::formats::{DiaryInput, SinkOptions};
@@ -18,7 +28,8 @@ use pyo3::types::{PyDict, PyList};
 use serde_json::{Value as Json, json};
 use std::path::Path;
 
-fn err(e: PamError) -> PyErr {
+/// A `pam` error as the Python exception it is raised as.
+pub fn err(e: PamError) -> PyErr {
     match e {
         PamError::Io(m) => PyOSError::new_err(m),
         PamError::Xml(m) => PyValueError::new_err(format!("xml error: {m}")),
@@ -464,12 +475,15 @@ fn each_household(py: Python<'_>, path: &str, callback: Py<PyAny>, household_key
     }
 }
 
-/// A population held in memory, for interactive work. Prefer the functions
-/// that work on files for anything large.
+/// A population held in memory: for interactive work, and for a program that
+/// applies models to it between building or reading it and writing it. The
+/// functions that work on files need far less memory for anything they can do.
 #[pyclass(name = "Population")]
-struct Population {
-    inner: PamPopulation,
-    household_key: String,
+pub struct Population {
+    /// The population.
+    pub inner: PamPopulation,
+    /// The person attribute the household id is written to in MATSim plans.
+    pub household_key: String,
 }
 
 #[pymethods]
@@ -508,6 +522,267 @@ impl Population {
     fn sample(&self, size: f64, seed: Option<u64>) -> PyResult<Population> {
         let inner = pam::samplers::population::sample(&self.inner, size, &mut Random::new(seed), false).map_err(err)?;
         Ok(Population { inner, household_key: self.household_key.clone() })
+    }
+    /// A population from travel diary tables: trips, and optionally people and households,
+    /// each a dict of column name to list of values (`{c: df[c].tolist() for c in df}`).
+    /// The columns are those of a travel diary: `pid`, `hid`, `seq`, `hzone`, `ozone`,
+    /// `dzone`, `purp`, `mode`, `tst`, `tet` and `freq` for trips.
+    #[staticmethod]
+    #[pyo3(signature = (trips, people=None, households=None, household_key="hid"))]
+    fn from_tables(
+        py: Python<'_>,
+        trips: &Bound<'_, PyDict>,
+        people: Option<&Bound<'_, PyDict>>,
+        households: Option<&Bound<'_, PyDict>>,
+        household_key: &str,
+    ) -> PyResult<Population> {
+        let trips = model::frame(trips)?;
+        let people = people.map(model::frame).transpose()?;
+        let households = households.map(model::frame).transpose()?;
+        let inner = py
+            .detach(move || pam::read::load_travel_diary(trips, people, households, &pam::read::DiaryOptions::default()))
+            .map_err(err)?;
+        Ok(Population { inner, household_key: household_key.to_string() })
+    }
+    /// Every activity and leg of every plan as a dict of columns, in population order:
+    /// `hid`, `pid`, `kind` (activity or leg), `seq`, `name` (the activity type or the mode),
+    /// `purp`, `from_area`, `area`, `x`, `y`, `start` and `end` (seconds from the start of
+    /// the day). All of it is built at once, so this is for small populations and checks.
+    fn plans(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
+        let names = ["hid", "pid", "kind", "seq", "name", "purp", "from_area", "area", "x", "y", "start", "end"];
+        let lists: Vec<Bound<'_, PyList>> = names.iter().map(|_| PyList::empty(py)).collect();
+        for (hid, household) in &self.inner.households {
+            for (pid, person) in &household.people {
+                for component in &person.plan.day {
+                    lists[0].append(hid.as_str())?;
+                    lists[1].append(pid.as_str())?;
+                    match component {
+                        pam::PlanComponent::Activity(a) => {
+                            lists[2].append("activity")?;
+                            lists[3].append(a.seq)?;
+                            lists[4].append(a.act.as_ref().map(|s| s.as_str()))?;
+                            lists[5].append(py.None())?;
+                            lists[6].append(py.None())?;
+                            lists[7].append(a.location.area.as_ref().map(|s| s.as_str()))?;
+                            lists[8].append(a.location.loc.as_ref().map(|p| p.x))?;
+                            lists[9].append(a.location.loc.as_ref().map(|p| p.y))?;
+                            lists[10].append(a.start_time.since_start().total_seconds())?;
+                            lists[11].append(a.end_time.since_start().total_seconds())?;
+                        }
+                        pam::PlanComponent::Leg(l) => {
+                            lists[2].append("leg")?;
+                            lists[3].append(l.seq)?;
+                            lists[4].append(l.mode.as_ref().map(|s| s.as_str()))?;
+                            lists[5].append(l.purp.as_ref().map(|s| s.as_str()))?;
+                            lists[6].append(l.start_location.area.as_ref().map(|s| s.as_str()))?;
+                            lists[7].append(l.end_location.area.as_ref().map(|s| s.as_str()))?;
+                            lists[8].append(l.end_location.loc.as_ref().map(|p| p.x))?;
+                            lists[9].append(l.end_location.loc.as_ref().map(|p| p.y))?;
+                            lists[10].append(l.start_time.since_start().total_seconds())?;
+                            lists[11].append(l.end_time.since_start().total_seconds())?;
+                        }
+                    }
+                }
+            }
+        }
+        let out = PyDict::new(py);
+        for (name, list) in names.iter().zip(lists) {
+            out.set_item(name, list)?;
+        }
+        Ok(out.unbind())
+    }
+    /// One row for each person as a dict of columns, in population order: `hid`, `pid`,
+    /// the home zone and point (`home_area`, `home_x`, `home_y`), and a column for each of
+    /// `attributes` (None where a person does not have it).
+    #[pyo3(signature = (attributes=Vec::new()))]
+    fn people(&self, py: Python<'_>, attributes: Vec<String>) -> PyResult<Py<PyDict>> {
+        let fixed = ["hid", "pid", "home_area", "home_x", "home_y"];
+        let lists: Vec<Bound<'_, PyList>> = (0..fixed.len() + attributes.len()).map(|_| PyList::empty(py)).collect();
+        for (hid, pid, person) in self.inner.people() {
+            let home = person.home();
+            lists[0].append(hid.as_str())?;
+            lists[1].append(pid.as_str())?;
+            lists[2].append(home.area.as_ref().map(|s| s.as_str()))?;
+            lists[3].append(home.loc.as_ref().map(|p| p.x))?;
+            lists[4].append(home.loc.as_ref().map(|p| p.y))?;
+            for (i, name) in attributes.iter().enumerate() {
+                model::append_value(&lists[fixed.len() + i], person.attributes.get(name))?;
+            }
+        }
+        let out = PyDict::new(py);
+        for (name, list) in fixed.iter().copied().chain(attributes.iter().map(|a| a.as_str())).zip(lists) {
+            out.set_item(name, list)?;
+        }
+        Ok(out.unbind())
+    }
+    /// Every attribute of every person: a list of dicts in population order. For small
+    /// populations and checks; `people` gives chosen attributes as columns.
+    fn person_attributes(&self, py: Python<'_>) -> PyResult<Py<PyList>> {
+        let out = PyList::empty(py);
+        for (_, _, person) in self.inner.people() {
+            let attributes = PyDict::new(py);
+            for (key, v) in person.attributes.iter() {
+                model::set_value(&attributes, key, v)?;
+            }
+            out.append(attributes)?;
+        }
+        Ok(out.unbind())
+    }
+    /// For each person, in population order, how many activities of this type their plan has.
+    fn activity_counts(&self, activity: &str) -> Vec<usize> {
+        self.inner
+            .people()
+            .map(|(_, _, person)| person.activities().filter(|a| a.act.as_ref().is_some_and(|t| t.as_str() == activity)).count())
+            .collect()
+    }
+    /// Call every leg by one of `modes` a leg by `to`.
+    fn merge_modes(&mut self, modes: Vec<String>, to: &str) {
+        let to = pam::Sym::from(to);
+        for person in self.inner.people_mut() {
+            for leg in person.legs_mut() {
+                if leg.mode.as_ref().is_some_and(|m| modes.iter().any(|x| x.as_str() == m.as_str())) {
+                    leg.mode = Some(to);
+                }
+            }
+        }
+    }
+    /// Give every activity this point as its location, and nothing else (no zone, no link).
+    fn set_points(&mut self, x: f64, y: f64) {
+        for person in self.inner.people_mut() {
+            for activity in person.activities_mut() {
+                activity.location = pam::Location::from_loc(pam::Point::new(x, y));
+            }
+        }
+    }
+    /// Take away the point of every activity whose point is exactly this one, keeping its
+    /// zone and link. Returns how many were taken away.
+    fn clear_points(&mut self, x: f64, y: f64) -> usize {
+        let mut cleared = 0;
+        for person in self.inner.people_mut() {
+            for activity in person.activities_mut() {
+                if activity.location.loc.as_ref().is_some_and(|p| p.x == x && p.y == y) {
+                    activity.location.loc = None;
+                    cleared += 1;
+                }
+            }
+        }
+        cleared
+    }
+    /// Set each person's home to the zone named by one of their attributes, and nothing
+    /// else (no point, no link).
+    fn set_home_from_attribute(&mut self, attribute: &str) -> PyResult<()> {
+        for person in self.inner.people_mut() {
+            let zone = person
+                .attributes
+                .get(attribute)
+                .ok_or_else(|| model::invalid(format!("person {} has no attribute {attribute}", person.pid)))?
+                .to_text();
+            person.home_location = pam::Location::from_area(zone.as_str());
+        }
+        Ok(())
+    }
+    /// Draw a home point for each household in its zone, and give it to each of its people
+    /// and to their home activities.
+    fn sample_home_points(&mut self, mut sampler: PyRefMut<'_, model::FacilitySampler>) -> PyResult<()> {
+        use pam::core::{LocationSampler, SampleContext};
+        for household in self.inner.households.values_mut() {
+            let area = household.location().area;
+            let loc = sampler
+                .inner
+                .sample(area.as_ref().map(|a| a.as_str()).unwrap_or(""), "home", &SampleContext::default())
+                .map_err(err)?;
+            let home = pam::Location { area, loc, link: None };
+            for person in household.people.values_mut() {
+                person.home_location = home.clone();
+                for activity in person.activities_mut() {
+                    if activity.act.as_ref().is_some_and(|t| t.as_str() == "home") {
+                        activity.location = home.clone();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    /// Give a zone and a point to every activity of one type of the people listed. `people`
+    /// are positions in population order (the row numbers of `people()`), and `areas`, `x`
+    /// and `y` have one entry for each.
+    fn locate_activities(
+        &mut self,
+        activity: &str,
+        people: Vec<usize>,
+        areas: Vec<String>,
+        x: Vec<f64>,
+        y: Vec<f64>,
+    ) -> PyResult<usize> {
+        if areas.len() != people.len() || x.len() != people.len() || y.len() != people.len() {
+            return Err(model::invalid("locate_activities: people, areas, x and y must be the same length"));
+        }
+        let places: std::collections::HashMap<usize, usize> = people.iter().enumerate().map(|(i, p)| (*p, i)).collect();
+        let mut located = 0;
+        for (position, person) in self.inner.people_mut().enumerate() {
+            let Some(i) = places.get(&position) else { continue };
+            let location =
+                pam::Location { area: Some(areas[*i].as_str().into()), loc: Some(pam::Point::new(x[*i], y[*i])), link: None };
+            for a in person.activities_mut() {
+                if a.act.as_ref().is_some_and(|t| t.as_str() == activity) {
+                    a.location = location.clone();
+                    located += 1;
+                }
+            }
+        }
+        Ok(located)
+    }
+    /// Draw a point for each activity in its zone. Each household gets one home point, and
+    /// activities of the same type in the same zone within a household share a point.
+    /// With `location_override` false, an activity that already has a point keeps it.
+    #[pyo3(signature = (sampler, location_override=true, joint_trips_prefix="escort_"))]
+    fn sample_locations(
+        &mut self,
+        py: Python<'_>,
+        mut sampler: PyRefMut<'_, model::FacilitySampler>,
+        location_override: bool,
+        joint_trips_prefix: &str,
+    ) -> PyResult<()> {
+        let inner = &mut self.inner;
+        let sampler = &mut sampler.inner;
+        py.detach(|| inner.sample_locs(sampler, None, joint_trips_prefix, location_override)).map_err(err)
+    }
+    /// Make every leg start where the activity before it is and end where the activity
+    /// after it is.
+    fn update_leg_locations(&mut self) {
+        for person in self.inner.people_mut() {
+            let day = &mut person.plan.day;
+            for i in 0..day.len() {
+                if day[i].as_leg().is_none() {
+                    continue;
+                }
+                let before = if i > 0 { day[i - 1].as_activity().map(|a| a.location.clone()) } else { None };
+                let after = day.get(i + 1).and_then(|c| c.as_activity()).map(|a| a.location.clone());
+                if let pam::PlanComponent::Leg(leg) = &mut day[i] {
+                    if let Some(location) = before {
+                        leg.start_location = location;
+                    }
+                    if let Some(location) = after {
+                        leg.end_location = location;
+                    }
+                }
+            }
+        }
+    }
+    /// Write the tables of a travel diary to a folder: `households.csv`, `people.csv`,
+    /// `legs.csv` and `activities.csv`, and with `geojson` the same with geometry. `crs` is
+    /// the coordinate system of the points and `to_crs` the one to write them in.
+    #[pyo3(signature = (folder, crs=None, to_crs=None, geojson=true))]
+    fn write_tables(
+        &self,
+        py: Python<'_>,
+        folder: &str,
+        crs: Option<&str>,
+        to_crs: Option<&str>,
+        geojson: bool,
+    ) -> PyResult<()> {
+        let inner = &self.inner;
+        py.detach(|| pam::write::to_csv(inner, folder, crs, to_crs, geojson)).map_err(err)
     }
     /// Write the population. The file name chooses the format (see `convert`).
     #[pyo3(signature = (path, keep_non_selected=false))]
@@ -562,7 +837,15 @@ fn set_threads(threads: usize) -> PyResult<()> {
 #[pymodule]
 fn pam_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    register(m)
+}
+
+/// Add every class and function of `pam_rust` to a module. An extension that adds models
+/// of its own to these calls this from its module function.
+pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add("PAM_RUST_VERSION", env!("CARGO_PKG_VERSION"))?;
     m.add_class::<Population>()?;
+    model::register(m)?;
     for function in [
         wrap_pyfunction!(summary, m)?,
         wrap_pyfunction!(check, m)?,

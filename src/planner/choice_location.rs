@@ -93,7 +93,36 @@ pub enum Scope {
     Func(ScopeFn),
 }
 
+impl Utility {
+    /// The travel data measures the utility reads, or `None` if that cannot be told: it is
+    /// a function, or a formula that names a measure by something worked out as it runs.
+    pub fn od_measures(&self) -> Option<Vec<String>> {
+        match self {
+            Utility::Expr(e) => e.od_measures(),
+            Utility::ModeExpr(by_mode) => {
+                let mut all = Vec::new();
+                for e in by_mode.values() {
+                    for measure in e.od_measures()? {
+                        if !all.contains(&measure) {
+                            all.push(measure);
+                        }
+                    }
+                }
+                Some(all)
+            }
+            Utility::Func(_) => None,
+        }
+    }
+}
+
 impl Scope {
+    /// The travel data measures the scope reads, or `None` if that cannot be told.
+    pub fn od_measures(&self) -> Option<Vec<String>> {
+        match self {
+            Scope::Expr(e) => e.od_measures(),
+            Scope::Func(_) => None,
+        }
+    }
     /// Parse a scope formula, for example `activity.type == "work"`.
     pub fn expr(source: &str) -> Result<Scope> {
         Ok(Scope::Expr(Expression::parse(&dedent(source))?))
@@ -357,8 +386,32 @@ impl ChoiceModel {
         out
     }
 
+    /// The travel data measures the model reads: those its utility and scope name. `None`
+    /// if that cannot be told (see [`Utility::od_measures`]), or if either is not set.
+    pub fn od_measures(&self) -> Option<Vec<String>> {
+        let mut all = self.u.as_ref()?.od_measures()?;
+        for measure in self.scope.as_ref()?.od_measures()? {
+            if !all.contains(&measure) {
+                all.push(measure);
+            }
+        }
+        Some(all)
+    }
+
+    /// Check that the travel data holds what the model reads, before any person is
+    /// evaluated: the measures its formulas name, or every measure if that cannot be told.
+    /// A dataset can therefore be given only the measures a model uses (see
+    /// [`OD::unfilled`]), and one that is missing is reported by name.
+    pub fn check_od(&self) -> Result<()> {
+        match self.od_measures() {
+            Some(measures) => self.od.require(&measures),
+            None => self.od.require_all(),
+        }
+    }
+
     /// Construct the choice set: every activity in scope with its utilities.
     pub fn get_choice_set(&self, population: &Population) -> Result<ChoiceSet> {
+        self.check_od()?;
         let u = self.u.as_ref().ok_or_else(|| PamError::InvalidValue("Setting u has not been set yet".into()))?;
         let scope =
             self.scope.as_ref().ok_or_else(|| PamError::InvalidValue("Setting scope has not been set yet".into()))?;
@@ -403,6 +456,7 @@ impl ChoiceModel {
                 return Err(PamError::InvalidValue("Setting func_sampling has not been set yet".into()));
             }
             if self.choice_batch_size.is_some() {
+                self.check_od()?;
                 self.selections = Some(self.batched_selections(population)?);
                 return Ok(self.selections.as_ref().unwrap());
             }

@@ -40,6 +40,32 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  python:
+    name: Python package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: python
+      - name: Format and lints
+        working-directory: python
+        run: |
+          cargo fmt -- --check
+          cargo clippy -- -D warnings
+      - name: Build, install and test
+        run: |
+          pip install maturin
+          maturin build --release --manifest-path python/Cargo.toml --out python/dist
+          pip install python/dist/*.whl
+          python python/tests/test_pam_rust.py
+
   performance:
     name: Memory and speed limits
     runs-on: ubuntu-latest
