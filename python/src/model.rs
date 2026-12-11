@@ -90,7 +90,7 @@ pub fn floats(data: &[u8], expected: usize, what: &str) -> PyResult<Vec<f64>> {
             data.len()
         )));
     }
-    Ok(data.chunks_exact(8).map(|c| f64::from_ne_bytes(c.try_into().unwrap())).collect())
+    Ok(data.as_chunks::<8>().0.iter().map(|c| f64::from_ne_bytes(*c)).collect())
 }
 
 /// 64 bit floats as bytes, for `numpy.frombuffer(data)`.
