@@ -29,18 +29,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
 use std::collections::HashMap;
 
-const PEOPLE: &[&str] = &[
-    "household",
-    "hid",
-    "pid",
-    "home_zone",
-    "home_x",
-    "home_y",
-    "first_activity",
-    "activities",
-    "first_leg",
-    "legs",
-];
+const PEOPLE: &[&str] =
+    &["household", "hid", "pid", "home_zone", "home_x", "home_y", "first_activity", "activities", "first_leg", "legs"];
 const ACTIVITIES: &[&str] = &["person", "position", "type", "zone", "x", "y", "start", "end"];
 const LEGS: &[&str] = &[
     "person",
@@ -114,9 +104,12 @@ impl Reading {
         let out = match self {
             Reading::Floats(values) => ("float64", float_bytes(py, &values), none),
             Reading::Whole(values) => ("int64", whole_bytes(py, &values), none),
-            Reading::Codes(coder) => ("codes", code_bytes(py, &coder.codes), coder.categories.into_pyobject(py)?.into_any().unbind()),
+            Reading::Codes(coder) => {
+                ("codes", code_bytes(py, &coder.codes), coder.categories.into_pyobject(py)?.into_any().unbind())
+            }
             Reading::Attribute(values) => {
-                let numbers = values.iter().all(|v| matches!(v, Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_)));
+                let numbers =
+                    values.iter().all(|v| matches!(v, Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_)));
                 if numbers {
                     let floats: Vec<f64> = values
                         .iter()
@@ -438,7 +431,9 @@ pub fn write(
             if data.len() != n * 8 {
                 return Err(invalid(format!("rows: {n} 64 bit whole numbers are needed, one for each value")));
             }
-            Some(data.as_chunks::<8>().0.iter().enumerate().map(|(i, c)| (i64::from_ne_bytes(*c) as usize, i)).collect())
+            Some(
+                data.as_chunks::<8>().0.iter().enumerate().map(|(i, c)| (i64::from_ne_bytes(*c) as usize, i)).collect(),
+            )
         }
     };
     let at = |row: usize| -> Option<usize> {
@@ -456,7 +451,9 @@ pub fn write(
                     for (name, column) in &columns {
                         match name.as_str() {
                             "home_zone" => person.home_location.area = zone(column.text(i, name)?),
-                            "home_x" => first(&mut person.home_location, &columns, i, column.float(i, name)?, "home_y")?,
+                            "home_x" => {
+                                first(&mut person.home_location, &columns, i, column.float(i, name)?, "home_y")?
+                            }
                             "home_y" => second(&mut person.home_location, &columns, column.float(i, name)?, "home_x"),
                             attribute => {
                                 let key = &attribute[ATTRIBUTE.len()..];
@@ -501,7 +498,9 @@ pub fn write(
                                 "purpose" => l.purp = zone(column.text(i, name)?),
                                 "from_zone" => l.start_location.area = zone(column.text(i, name)?),
                                 "to_zone" => l.end_location.area = zone(column.text(i, name)?),
-                                "from_x" => first(&mut l.start_location, &columns, i, column.float(i, name)?, "from_y")?,
+                                "from_x" => {
+                                    first(&mut l.start_location, &columns, i, column.float(i, name)?, "from_y")?
+                                }
                                 "from_y" => second(&mut l.start_location, &columns, column.float(i, name)?, "from_x"),
                                 "to_x" => first(&mut l.end_location, &columns, i, column.float(i, name)?, "to_y")?,
                                 _ => second(&mut l.end_location, &columns, column.float(i, name)?, "to_x"),

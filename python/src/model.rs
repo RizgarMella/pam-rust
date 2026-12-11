@@ -444,7 +444,8 @@ impl FacilitySampler {
         zones: (Vec<u8>, Vec<String>),
         activities: (Vec<u8>, Vec<String>),
     ) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
-        let codes = |data: &[u8]| -> Vec<i32> { data.as_chunks::<4>().0.iter().map(|c| i32::from_ne_bytes(*c)).collect() };
+        let codes =
+            |data: &[u8]| -> Vec<i32> { data.as_chunks::<4>().0.iter().map(|c| i32::from_ne_bytes(*c)).collect() };
         let (zone_codes, activity_codes) = (codes(&zones.0), codes(&activities.0));
         if zone_codes.len() != activity_codes.len() {
             return Err(invalid("sample_many: zones and activities must be the same length"));
