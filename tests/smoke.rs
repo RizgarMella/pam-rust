@@ -688,7 +688,7 @@ fn run_files_are_repeatable_and_checked() {
         r#"
 seed = 7
 [input]
-path = "{data}/plans_full.xml"
+path = '{data}/plans_full.xml'
 [[step]]
 kind = "policy"
 policy = "remove_person_activities"
