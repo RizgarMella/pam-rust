@@ -277,6 +277,7 @@ pub struct ChoiceMNL {
 #[pymethods]
 impl ChoiceMNL {
     /// `zones` is a dict of column name to list of numbers, one for each of `zone_names`.
+    /// With neither, the zones are the destinations of the travel data, with no columns.
     #[new]
     #[pyo3(signature = (population, od, zone_names=Vec::new(), zones=None))]
     fn new(
@@ -291,6 +292,12 @@ impl ChoiceMNL {
                 columns.insert(name.extract::<String>()?, column.extract::<Vec<f64>>()?);
             }
         }
+        // with no zone data given, the zones are the destinations of the travel data
+        let zone_names = if zone_names.is_empty() && columns.is_empty() {
+            od.inner.labels.destination_zones.clone()
+        } else {
+            zone_names
+        };
         let zones = Zones::new(zone_names, columns).map_err(err)?;
         let inner = PamChoiceMNL::new(&mut population.inner, od.inner.clone(), &zones).map_err(err)?;
         Ok(ChoiceMNL { inner })
