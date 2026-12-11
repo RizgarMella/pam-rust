@@ -1,8 +1,17 @@
 //! Python bindings: the Rust `pam` as the Python module `pam_rust`.
 //!
 //! Every function works on files and streams the population through, so
-//! memory stays small whatever the size of the population. `read` is the
-//! exception: it holds a population in memory, for interactive work.
+//! memory stays small whatever the size of the population.
+//!
+//! `Population` and the classes of [`model`] are the other way of working: a
+//! population held in memory, built from tables or read from a file, with
+//! travel data, a choice model and a facility sampler applied to it before it
+//! is written. It is read and changed from Python as tables of columns
+//! (`tables`), never as an object for each person, so a program applies
+//! rules of its own on arrays and this crate has no method for any of them.
+pub mod model;
+mod tables;
+
 use pam::core::{Household, Population as PamPopulation};
 use pam::error::PamError;
 use pam::formats::{DiaryInput, SinkOptions};
@@ -18,7 +27,8 @@ use pyo3::types::{PyDict, PyList};
 use serde_json::{Value as Json, json};
 use std::path::Path;
 
-fn err(e: PamError) -> PyErr {
+/// A `pam` error as the Python exception it is raised as.
+pub fn err(e: PamError) -> PyErr {
     match e {
         PamError::Io(m) => PyOSError::new_err(m),
         PamError::Xml(m) => PyValueError::new_err(format!("xml error: {m}")),
@@ -464,12 +474,15 @@ fn each_household(py: Python<'_>, path: &str, callback: Py<PyAny>, household_key
     }
 }
 
-/// A population held in memory, for interactive work. Prefer the functions
-/// that work on files for anything large.
+/// A population held in memory: for interactive work, and for a program that
+/// applies models to it between building or reading it and writing it. The
+/// functions that work on files need far less memory for anything they can do.
 #[pyclass(name = "Population")]
-struct Population {
-    inner: PamPopulation,
-    household_key: String,
+pub struct Population {
+    /// The population.
+    pub inner: PamPopulation,
+    /// The person attribute the household id is written to in MATSim plans.
+    pub household_key: String,
 }
 
 #[pymethods]
@@ -508,6 +521,104 @@ impl Population {
     fn sample(&self, size: f64, seed: Option<u64>) -> PyResult<Population> {
         let inner = pam::samplers::population::sample(&self.inner, size, &mut Random::new(seed), false).map_err(err)?;
         Ok(Population { inner, household_key: self.household_key.clone() })
+    }
+    /// A population from travel diary tables: trips, and optionally people and households,
+    /// each a dict of column name to list of values (`{c: df[c].tolist() for c in df}`).
+    /// The columns are those of a travel diary: `pid`, `hid`, `seq`, `hzone`, `ozone`,
+    /// `dzone`, `purp`, `mode`, `tst`, `tet` and `freq` for trips.
+    #[staticmethod]
+    #[pyo3(signature = (trips, people=None, households=None, household_key="hid"))]
+    fn from_tables(
+        py: Python<'_>,
+        trips: &Bound<'_, PyDict>,
+        people: Option<&Bound<'_, PyDict>>,
+        households: Option<&Bound<'_, PyDict>>,
+        household_key: &str,
+    ) -> PyResult<Population> {
+        let trips = model::frame(trips)?;
+        let people = people.map(model::frame).transpose()?;
+        let households = households.map(model::frame).transpose()?;
+        let inner = py
+            .detach(move || {
+                pam::read::load_travel_diary(trips, people, households, &pam::read::DiaryOptions::default())
+            })
+            .map_err(err)?;
+        Ok(Population { inner, household_key: household_key.to_string() })
+    }
+    /// The number of rows of the three tables: (people, activities, legs).
+    fn sizes(&self) -> (usize, usize, usize) {
+        tables::sizes(&self.inner)
+    }
+    /// Columns of one of the tables `people`, `activities` and `legs`, for the rows from
+    /// `start` up to `stop` (all of them if not given). A row is a position in population
+    /// order. Each column comes as `(kind, data, categories)`: `"float64"` or `"int64"` with
+    /// bytes for `numpy.frombuffer`, or `"codes"` with bytes of 32 bit positions in the list
+    /// `categories` (-1 for missing), which is how every text column comes.
+    ///
+    /// people: `household`, `hid`, `pid`, `home_zone`, `home_x`, `home_y`, `first_activity`,
+    /// `activities`, `first_leg`, `legs` (the first row and the number of rows the person has
+    /// in the other two tables), and `attribute:<name>` for any attribute.
+    /// activities: `person`, `position`, `type`, `zone`, `x`, `y`, `start`, `end`.
+    /// legs: `person`, `position`, `mode`, `purpose`, `from_zone`, `to_zone`, `from_x`,
+    /// `from_y`, `to_x`, `to_y`, `start`, `end`. Times are seconds from the start of the day.
+    #[pyo3(signature = (table, names, start=0, stop=None))]
+    fn columns(
+        &self,
+        py: Python<'_>,
+        table: &str,
+        names: Vec<String>,
+        start: usize,
+        stop: Option<usize>,
+    ) -> PyResult<Py<PyDict>> {
+        tables::read(py, &self.inner, table, names, start, stop)
+    }
+    /// Write columns of a table: a dict of column name to bytes of 64 bit floats (NaN for
+    /// missing), or for text `(bytes of 32 bit codes, list of categories)` with -1 for
+    /// missing. `rows` (bytes of 64 bit whole numbers) says which row each value is for;
+    /// without it the values are for the rows from `start` on. Returns the number written.
+    ///
+    /// people: `home_zone`, `home_x`, `home_y`, `attribute:<name>`. activities: `type`,
+    /// `zone`, `x`, `y`. legs: `mode`, `purpose`, `from_zone`, `to_zone`, `from_x`, `from_y`,
+    /// `to_x`, `to_y`. A point with either coordinate missing is no point.
+    #[pyo3(signature = (table, values, rows=None, start=0))]
+    fn set_columns(
+        &mut self,
+        table: &str,
+        values: &Bound<'_, PyDict>,
+        rows: Option<&[u8]>,
+        start: usize,
+    ) -> PyResult<usize> {
+        tables::write(&mut self.inner, table, values, rows, start)
+    }
+    /// Draw a point for each activity in its zone. Each household gets one home point, and
+    /// activities of the same type in the same zone within a household share a point.
+    /// With `location_override` false, an activity that already has a point keeps it.
+    #[pyo3(signature = (sampler, location_override=true, joint_trips_prefix="escort_"))]
+    fn sample_locations(
+        &mut self,
+        py: Python<'_>,
+        mut sampler: PyRefMut<'_, model::FacilitySampler>,
+        location_override: bool,
+        joint_trips_prefix: &str,
+    ) -> PyResult<()> {
+        let inner = &mut self.inner;
+        let sampler = &mut sampler.inner;
+        py.detach(|| inner.sample_locs(sampler, None, joint_trips_prefix, location_override)).map_err(err)
+    }
+    /// Write the tables of a travel diary to a folder: `households.csv`, `people.csv`,
+    /// `legs.csv` and `activities.csv`, and with `geojson` the same with geometry. `crs` is
+    /// the coordinate system of the points and `to_crs` the one to write them in.
+    #[pyo3(signature = (folder, crs=None, to_crs=None, geojson=true))]
+    fn write_tables(
+        &self,
+        py: Python<'_>,
+        folder: &str,
+        crs: Option<&str>,
+        to_crs: Option<&str>,
+        geojson: bool,
+    ) -> PyResult<()> {
+        let inner = &self.inner;
+        py.detach(|| pam::write::to_csv(inner, folder, crs, to_crs, geojson)).map_err(err)
     }
     /// Write the population. The file name chooses the format (see `convert`).
     #[pyo3(signature = (path, keep_non_selected=false))]
@@ -562,7 +673,13 @@ fn set_threads(threads: usize) -> PyResult<()> {
 #[pymodule]
 fn pam_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    register(m)
+}
+
+/// Add every class and function of `pam_rust` to a module.
+fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Population>()?;
+    model::register(m)?;
     for function in [
         wrap_pyfunction!(summary, m)?,
         wrap_pyfunction!(check, m)?,

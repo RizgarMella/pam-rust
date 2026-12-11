@@ -87,6 +87,8 @@ pub struct FacilitySampler {
     pub facilities: IndexMap<String, (Point, String)>,
     index_counter: usize,
     error_counter: usize,
+    /// Activity types that draw from the facilities of another type.
+    stand_ins: IndexMap<String, String>,
 }
 
 fn point_of(g: &Geometry<f64>) -> Option<Point> {
@@ -230,7 +232,29 @@ impl FacilitySampler {
             facilities: IndexMap::new(),
             index_counter: 0,
             error_counter: 0,
+            stand_ins: IndexMap::new(),
         })
+    }
+
+    /// Let activities of type `activity` draw from the facilities of type `other`, zone by
+    /// zone, as if they were the same type: for an activity type the facilities data has no
+    /// entries for, such as business trips that go where work does. The two share one
+    /// sequence of draws. Fails if `other` is not a type the sampler knows, or if `activity`
+    /// has facilities of its own.
+    pub fn use_facilities_of(&mut self, activity: &str, other: &str) -> Result<()> {
+        if !self.activities.iter().any(|a| a == other) || self.stand_ins.contains_key(other) {
+            return Err(PamError::NotFound(format!("'{other}' is not an activity type with facilities")));
+        }
+        if self.activities.iter().any(|a| a == activity) {
+            return Err(PamError::InvalidValue(format!("'{activity}' has facilities of its own")));
+        }
+        self.stand_ins.insert(activity.to_string(), other.to_string());
+        Ok(())
+    }
+
+    /// The activity types that draw from another type's facilities, with the type they use.
+    pub fn stand_ins(&self) -> &IndexMap<String, String> {
+        &self.stand_ins
     }
 
     /// Forget the facilities sampled so far.
@@ -351,6 +375,8 @@ impl FacilitySampler {
         previous_duration: Option<Delta>,
         previous_loc: Option<Point>,
     ) -> Result<(Option<String>, Option<Point>)> {
+        let stand_in = self.stand_ins.get(activity).cloned();
+        let activity = stand_in.as_deref().unwrap_or(activity);
         if !self.samplers.contains_key(location_idx) {
             if self.opts.random_default {
                 return self.random_default(location_idx);

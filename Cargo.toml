@@ -1,6 +1,6 @@
 [package]
 name = "pam-rust"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 description = "Population activity modelling in very little memory: build, modify and report on populations of activity plans (MATSim plans, travel diaries)"
 license = "MIT"

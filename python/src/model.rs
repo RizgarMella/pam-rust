@@ -1,0 +1,492 @@
+//! Models on a population held in memory: travel data, a location and mode
+//! choice model and a facility sampler, as Python classes.
+//!
+//! The functions of the module work on files and keep nothing in memory.
+//! These classes are for a program that builds its inputs itself and applies
+//! models to a population between reading and writing it. Arrays cross as
+//! bytes of 64 bit floats (`array.tobytes()` in, `numpy.frombuffer` out), so
+//! the module does not depend on NumPy.
+use crate::{Population, err};
+use pam::core::{LocationSampler, SampleContext};
+use pam::error::PamError;
+use pam::geom::GeoTable;
+use pam::planner::choice_location::{ApplyModeTo, ChoiceMNL as PamChoiceMNL, ChoiceModel};
+use pam::planner::od::{Form, Labels, OD as PamOD};
+use pam::planner::zones::Zones;
+use pam::read::Frame;
+use pam::samplers::facility::{FacilitySampler as PamFacilitySampler, FacilitySamplerOptions};
+use pam::value::Value;
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::{PyBool, PyBytes, PyDict};
+use std::collections::HashMap;
+
+pub(crate) fn invalid(message: impl Into<String>) -> PyErr {
+    PyValueError::new_err(message.into())
+}
+
+/// A Python value as an attribute value: None, bool, int, float or text.
+pub(crate) fn value(item: &Bound<'_, PyAny>) -> PyResult<Value> {
+    if item.is_none() {
+        return Ok(Value::Null);
+    }
+    if item.is_instance_of::<PyBool>() {
+        return Ok(Value::Bool(item.extract::<bool>()?));
+    }
+    if let Ok(whole) = item.extract::<i64>() {
+        return Ok(Value::Int(whole));
+    }
+    if let Ok(decimal) = item.extract::<f64>() {
+        return Ok(Value::Float(decimal));
+    }
+    if let Ok(text) = item.extract::<String>() {
+        return Ok(Value::Str(text));
+    }
+    Ok(Value::Str(item.str()?.to_string()))
+}
+
+/// A table from a dict of column name to list of values.
+pub(crate) fn frame(table: &Bound<'_, PyDict>) -> PyResult<Frame> {
+    let mut columns: indexmap::IndexMap<String, Vec<Value>> = indexmap::IndexMap::new();
+    for (name, column) in table.iter() {
+        let name: String = name.extract()?;
+        let mut values = Vec::new();
+        for item in column.try_iter()? {
+            values.push(value(&item?)?);
+        }
+        columns.insert(name, values);
+    }
+    Frame::from_columns(columns).map_err(err)
+}
+
+/// 64 bit floats from bytes in this machine's byte order, as `array.tobytes()` gives them.
+pub fn floats(data: &[u8], expected: usize, what: &str) -> PyResult<Vec<f64>> {
+    if data.len() != expected * 8 {
+        return Err(invalid(format!(
+            "{what}: {expected} 64 bit floats are needed ({} bytes), and {} bytes were given",
+            expected * 8,
+            data.len()
+        )));
+    }
+    Ok(data.as_chunks::<8>().0.iter().map(|c| f64::from_ne_bytes(*c)).collect())
+}
+
+/// 64 bit floats as bytes, for `numpy.frombuffer(data)`.
+pub fn float_bytes(py: Python<'_>, values: &[f64]) -> Py<PyBytes> {
+    let mut out = Vec::with_capacity(values.len() * 8);
+    for v in values {
+        out.extend_from_slice(&v.to_ne_bytes());
+    }
+    PyBytes::new(py, &out).unbind()
+}
+
+/// Unsigned 32 bit whole numbers as bytes, for `numpy.frombuffer(data, dtype="uint32")`.
+pub fn index_bytes(py: Python<'_>, values: &[u32]) -> Py<PyBytes> {
+    let mut out = Vec::with_capacity(values.len() * 4);
+    for v in values {
+        out.extend_from_slice(&v.to_ne_bytes());
+    }
+    PyBytes::new(py, &out).unbind()
+}
+
+/// Travel data between zones: for each measure (time, cost, ...) and mode, a
+/// value for each origin and destination.
+///
+/// A measure by a mode is held in the form it is given in: in full
+/// (`set_matrix`), or by destination (`set_by_destination`) when it has one
+/// value for each destination whatever the origin. One that is never given
+/// takes no memory, and reading it is an error. The form is never worked out
+/// from the values, so the memory taken depends on what was given and not on
+/// what the numbers are. `stored_values` and `dense_values` report it.
+#[pyclass(name = "OD")]
+pub struct OD {
+    /// The data.
+    pub inner: PamOD,
+}
+
+impl OD {
+    fn var(&self, measure: &str) -> PyResult<usize> {
+        self.inner.var_index(measure).map_err(err)
+    }
+    fn mode(&self, mode: &str) -> PyResult<usize> {
+        self.inner.mode_index(mode).map_err(err)
+    }
+}
+
+#[pymethods]
+impl OD {
+    /// Travel data with these names along its four sides and nothing held yet.
+    #[new]
+    fn new(measures: Vec<String>, origins: Vec<String>, destinations: Vec<String>, modes: Vec<String>) -> OD {
+        OD {
+            inner: PamOD::unfilled(Labels {
+                vars: measures,
+                origin_zones: origins,
+                destination_zones: destinations,
+                mode: modes,
+            }),
+        }
+    }
+    fn __repr__(&self) -> String {
+        let s = self.inner.shape();
+        format!(
+            "<pam_rust.OD: {} measures, {} origins, {} destinations, {} modes; {} of {} values held>",
+            s[0],
+            s[1],
+            s[2],
+            s[3],
+            self.inner.stored_values(),
+            self.inner.dense_values()
+        )
+    }
+    /// The names of the measures.
+    #[getter]
+    fn measures(&self) -> Vec<String> {
+        self.inner.labels.vars.clone()
+    }
+    /// The names of the origin zones.
+    #[getter]
+    fn origins(&self) -> Vec<String> {
+        self.inner.labels.origin_zones.clone()
+    }
+    /// The names of the destination zones.
+    #[getter]
+    fn destinations(&self) -> Vec<String> {
+        self.inner.labels.destination_zones.clone()
+    }
+    /// The names of the modes.
+    #[getter]
+    fn modes(&self) -> Vec<String> {
+        self.inner.labels.mode.clone()
+    }
+    /// The number of values held.
+    #[getter]
+    fn stored_values(&self) -> usize {
+        self.inner.stored_values()
+    }
+    /// The number of values there would be with every measure and mode in full.
+    #[getter]
+    fn dense_values(&self) -> usize {
+        self.inner.dense_values()
+    }
+    /// A copy. It shares its data with this one until either is written to.
+    fn copy(&self) -> OD {
+        OD { inner: self.inner.clone() }
+    }
+    /// How a measure by a mode is held: "full", "by destination" or "not held".
+    fn form(&self, measure: &str, mode: &str) -> PyResult<&'static str> {
+        Ok(match self.inner.form(self.var(measure)?, self.mode(mode)?).map_err(err)? {
+            Form::Full => "full",
+            Form::ByDestination => "by destination",
+            Form::NotHeld => "not held",
+        })
+    }
+    /// Give a measure by a mode in full: 64 bit floats, origins by destinations, as bytes.
+    fn set_matrix(&mut self, py: Python<'_>, measure: &str, mode: &str, data: &[u8]) -> PyResult<()> {
+        let (v, m) = (self.var(measure)?, self.mode(mode)?);
+        let s = self.inner.shape();
+        let inner = &mut self.inner;
+        let values = floats(data, s[1] * s[2], "set_matrix")?;
+        py.detach(|| inner.set_matrix(v, m, values)).map_err(err)
+    }
+    /// Give a measure by a mode by destination: one 64 bit float for each destination, as
+    /// bytes. It is the value from every origin.
+    fn set_by_destination(&mut self, measure: &str, mode: &str, data: &[u8]) -> PyResult<()> {
+        let (v, m) = (self.var(measure)?, self.mode(mode)?);
+        let values = floats(data, self.inner.shape()[2], "set_by_destination")?;
+        self.inner.set_by_destination(v, m, values).map_err(err)
+    }
+    /// Stop holding a measure by a mode.
+    fn unset(&mut self, measure: &str, mode: &str) -> PyResult<()> {
+        let (v, m) = (self.var(measure)?, self.mode(mode)?);
+        self.inner.unset(v, m).map_err(err)
+    }
+    /// A measure by a mode as origins by destinations, whichever form it is held in: 64 bit
+    /// floats as bytes.
+    fn matrix(&self, py: Python<'_>, measure: &str, mode: &str) -> PyResult<Py<PyBytes>> {
+        let values = self.inner.matrix(self.var(measure)?, self.mode(mode)?).map_err(err)?;
+        Ok(float_bytes(py, &values))
+    }
+    /// The values by destination of a measure by a mode that is held by destination.
+    fn by_destination(&self, py: Python<'_>, measure: &str, mode: &str) -> PyResult<Py<PyBytes>> {
+        let values = self.inner.by_destination(self.var(measure)?, self.mode(mode)?).map_err(err)?;
+        Ok(float_bytes(py, values))
+    }
+    /// A measure by a mode from one origin to every destination.
+    fn row(&self, py: Python<'_>, measure: &str, origin: &str, mode: &str) -> PyResult<Py<PyBytes>> {
+        Ok(float_bytes(py, &self.inner.from_origin(measure, origin, mode).map_err(err)?))
+    }
+    /// A measure by a mode from every origin to one destination.
+    fn column(&self, py: Python<'_>, measure: &str, destination: &str, mode: &str) -> PyResult<Py<PyBytes>> {
+        Ok(float_bytes(py, &self.inner.to_destination(measure, destination, mode).map_err(err)?))
+    }
+    /// A single value.
+    fn get(&self, measure: &str, origin: &str, destination: &str, mode: &str) -> PyResult<f64> {
+        self.inner.get(measure, origin, destination, mode).map_err(err)
+    }
+    /// Set a single value of a measure by a mode held in full.
+    fn set(&mut self, measure: &str, origin: &str, destination: &str, mode: &str, value: f64) -> PyResult<()> {
+        let (v, m) = (self.var(measure)?, self.mode(mode)?);
+        let o = self.inner.origin_index(origin).map_err(err)?;
+        let d = self.inner.destination_index(destination).map_err(err)?;
+        self.inner.set(v, o, d, m, value).map_err(err)
+    }
+    /// Set the value of one destination from every origin, in either form.
+    fn set_destination(&mut self, measure: &str, destination: &str, mode: &str, value: f64) -> PyResult<()> {
+        let (v, m) = (self.var(measure)?, self.mode(mode)?);
+        let d = self.inner.destination_index(destination).map_err(err)?;
+        self.inner.set_destination(v, d, m, value).map_err(err)
+    }
+    /// Check that these measures are held for every mode; the error names what is missing.
+    fn require(&self, measures: Vec<String>) -> PyResult<()> {
+        self.inner.require(&measures).map_err(err)
+    }
+}
+
+/// A location and mode choice model: each activity in scope is given a
+/// destination zone and a mode, drawn with probabilities that come from a
+/// utility formula by the multinomial logit formula.
+///
+/// The model keeps a copy of the travel data it is made with (the copy
+/// shares the data, so it takes no memory of its own). To have a change to
+/// the travel data seen by the model, give it again with `set_od`.
+#[pyclass(name = "ChoiceMNL")]
+pub struct ChoiceMNL {
+    /// The model.
+    pub inner: ChoiceModel,
+}
+
+#[pymethods]
+impl ChoiceMNL {
+    /// `zones` is a dict of column name to list of numbers, one for each of `zone_names`.
+    /// With neither, the zones are the destinations of the travel data, with no columns.
+    #[new]
+    #[pyo3(signature = (population, od, zone_names=Vec::new(), zones=None))]
+    fn new(
+        mut population: PyRefMut<'_, Population>,
+        od: PyRef<'_, OD>,
+        zone_names: Vec<String>,
+        zones: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<ChoiceMNL> {
+        let mut columns: indexmap::IndexMap<String, Vec<f64>> = indexmap::IndexMap::new();
+        if let Some(zones) = zones {
+            for (name, column) in zones.iter() {
+                columns.insert(name.extract::<String>()?, column.extract::<Vec<f64>>()?);
+            }
+        }
+        // with no zone data given, the zones are the destinations of the travel data
+        let zone_names = if zone_names.is_empty() && columns.is_empty() {
+            od.inner.labels.destination_zones.clone()
+        } else {
+            zone_names
+        };
+        let zones = Zones::new(zone_names, columns).map_err(err)?;
+        let inner = PamChoiceMNL::new(&mut population.inner, od.inner.clone(), &zones).map_err(err)?;
+        Ok(ChoiceMNL { inner })
+    }
+    /// The utility and the scope, as formulas (`pam_rust.formula` rewrites a Python expression).
+    fn configure(&mut self, u: &str, scope: &str) -> PyResult<()> {
+        self.inner.configure(u, scope).map_err(err)?;
+        Ok(())
+    }
+    /// The travel data measures the formulas read, or None if that cannot be told from them.
+    fn measures(&self) -> Option<Vec<String>> {
+        self.inner.od_measures()
+    }
+    /// Use this travel data from here on, and forget the choices made.
+    fn set_od(&mut self, od: PyRef<'_, OD>) {
+        self.inner.od = od.inner.clone();
+        self.inner.reset_selections();
+    }
+    /// A copy of the travel data the model is using.
+    fn od(&self) -> OD {
+        OD { inner: self.inner.od.clone() }
+    }
+    /// Make the draws repeatable. The draws of later passes follow on.
+    fn set_seed(&mut self, seed: u64) {
+        self.inner.set_seed(seed);
+    }
+    /// Evaluate `batch_size` activities at a time on `workers` threads, keeping totals and
+    /// choices only. The choices do not depend on either number.
+    #[pyo3(signature = (batch_size=None, workers=1))]
+    fn set_batching(&mut self, batch_size: Option<usize>, workers: usize) -> PyResult<()> {
+        self.inner.set_batching(batch_size, workers).map_err(err)?;
+        Ok(())
+    }
+    /// Forget the choices made, so that they are drawn again when next needed.
+    fn reset(&mut self) {
+        self.inner.reset_selections();
+    }
+    /// Make the choices, if not made, and write them into the plans.
+    #[pyo3(signature = (population, apply_location=true, apply_mode=true, once_per_agent=true, apply_mode_to="chain"))]
+    fn apply(
+        &mut self,
+        py: Python<'_>,
+        mut population: PyRefMut<'_, Population>,
+        apply_location: bool,
+        apply_mode: bool,
+        once_per_agent: bool,
+        apply_mode_to: &str,
+    ) -> PyResult<()> {
+        let to = match apply_mode_to {
+            "chain" => ApplyModeTo::Chain,
+            "previous_leg" => ApplyModeTo::PreviousLeg,
+            other => return Err(invalid(format!("apply_mode_to is chain or previous_leg, not {other}"))),
+        };
+        let model = &mut self.inner;
+        let inner = &mut population.inner;
+        py.detach(|| model.apply(inner, apply_location, apply_mode, once_per_agent, to)).map_err(err)
+    }
+    /// The choice made for each activity in scope, in population order: the positions of
+    /// its destination and of its mode, each as unsigned 32 bit whole numbers in bytes.
+    fn selections(
+        &mut self,
+        py: Python<'_>,
+        population: PyRef<'_, Population>,
+    ) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
+        let destinations: HashMap<String, u32> =
+            self.inner.od.labels.destination_zones.iter().enumerate().map(|(i, z)| (z.clone(), i as u32)).collect();
+        let modes: HashMap<String, u32> =
+            self.inner.od.labels.mode.iter().enumerate().map(|(i, m)| (m.clone(), i as u32)).collect();
+        let model = &mut self.inner;
+        let inner = &population.inner;
+        let (d, m) = py
+            .detach(|| {
+                let set = model.selections(inner)?;
+                let d: Vec<u32> = set.selections.iter().map(|s| destinations[&s.destination]).collect();
+                let m: Vec<u32> = set.selections.iter().map(|s| modes[&s.mode]).collect();
+                Ok::<_, PamError>((d, m))
+            })
+            .map_err(err)?;
+        Ok((index_bytes(py, &d), index_bytes(py, &m)))
+    }
+    /// The sum over the activities in scope of the probability of each alternative: 64 bit
+    /// floats, destinations by modes, as bytes.
+    fn expected_totals(&mut self, py: Python<'_>, population: PyRef<'_, Population>) -> PyResult<Py<PyBytes>> {
+        let model = &mut self.inner;
+        let inner = &population.inner;
+        let totals = py.detach(|| model.selections(inner).map(|s| s.expected_choice_totals())).map_err(err)?;
+        Ok(float_bytes(py, &totals))
+    }
+    /// The utility of every alternative for every activity in scope: the number of
+    /// activities, and 64 bit floats (activities by destinations by modes) as bytes. All of
+    /// it is held at once, so this is for looking at small cases.
+    fn utilities(&self, py: Python<'_>, population: PyRef<'_, Population>) -> PyResult<(usize, Py<PyBytes>)> {
+        let set = self.inner.get_choice_set(&population.inner).map_err(err)?;
+        let flat: Vec<f64> = set.u_choices.iter().flatten().copied().collect();
+        Ok((set.u_choices.len(), float_bytes(py, &flat)))
+    }
+}
+
+/// Draws a place for an activity in a zone, from the facilities of that
+/// activity type in the zone.
+#[pyclass(name = "FacilitySampler")]
+pub struct FacilitySampler {
+    /// The sampler.
+    pub inner: PamFacilitySampler,
+}
+
+#[pymethods]
+impl FacilitySampler {
+    /// From two geometry files (GeoJSON, shapefile, GeoPackage or GeoParquet): facilities
+    /// as points with their activity type in `activity_field`, and zones as areas with their
+    /// name in `zone_id_field` (row position if not given). Where a zone has no facility of
+    /// a type, `random_default` draws a point anywhere in the zone, and otherwise `fail`
+    /// decides between an error and no point.
+    #[new]
+    #[pyo3(signature = (facilities, zones, zone_id_field=None, activity_field="activity", weight_on=None, random_default=true, fail=true, seed=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        py: Python<'_>,
+        facilities: &str,
+        zones: &str,
+        zone_id_field: Option<String>,
+        activity_field: &str,
+        weight_on: Option<String>,
+        random_default: bool,
+        fail: bool,
+        seed: Option<u64>,
+    ) -> PyResult<FacilitySampler> {
+        let opts = FacilitySamplerOptions {
+            activity_field: activity_field.to_string(),
+            zone_id_field,
+            weight_on,
+            random_default,
+            fail,
+            seed,
+            ..Default::default()
+        };
+        let inner = py
+            .detach(|| {
+                let facilities = GeoTable::read_file(facilities)?;
+                let zones = GeoTable::read_file(zones)?;
+                PamFacilitySampler::new(&facilities, &zones, opts)
+            })
+            .map_err(err)?;
+        Ok(FacilitySampler { inner })
+    }
+    /// The activity types the sampler has facilities for.
+    #[getter]
+    fn activities(&self) -> Vec<String> {
+        self.inner.activities.clone()
+    }
+    /// Let activities of type `activity` draw from the facilities of type `other`.
+    fn use_facilities_of(&mut self, activity: &str, other: &str) -> PyResult<()> {
+        self.inner.use_facilities_of(activity, other).map_err(err)
+    }
+    /// Draw a point for each of many: `zones` and `activities` are each `(bytes of 32 bit
+    /// codes, list of categories)`, as text columns of a population are, one entry for each
+    /// draw. Returns the x and the y of the points as bytes of 64 bit floats, NaN where
+    /// there is no point.
+    fn sample_many(
+        &mut self,
+        py: Python<'_>,
+        zones: (Vec<u8>, Vec<String>),
+        activities: (Vec<u8>, Vec<String>),
+    ) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
+        let codes =
+            |data: &[u8]| -> Vec<i32> { data.as_chunks::<4>().0.iter().map(|c| i32::from_ne_bytes(*c)).collect() };
+        let (zone_codes, activity_codes) = (codes(&zones.0), codes(&activities.0));
+        if zone_codes.len() != activity_codes.len() {
+            return Err(invalid("sample_many: zones and activities must be the same length"));
+        }
+        let name = |code: i32, categories: &[String], what: &str| -> PyResult<String> {
+            usize::try_from(code)
+                .ok()
+                .and_then(|i| categories.get(i))
+                .cloned()
+                .ok_or_else(|| invalid(format!("sample_many: {what} code {code} is not one of its categories")))
+        };
+        let (mut x, mut y) = (Vec::with_capacity(zone_codes.len()), Vec::with_capacity(zone_codes.len()));
+        for (zone, activity) in zone_codes.iter().zip(&activity_codes) {
+            let zone = name(*zone, &zones.1, "zone")?;
+            let activity = name(*activity, &activities.1, "activity")?;
+            let point =
+                LocationSampler::sample(&mut self.inner, &zone, &activity, &SampleContext::default()).map_err(err)?;
+            x.push(point.as_ref().map(|p| p.x).unwrap_or(f64::NAN));
+            y.push(point.as_ref().map(|p| p.y).unwrap_or(f64::NAN));
+        }
+        Ok((float_bytes(py, &x), float_bytes(py, &y)))
+    }
+    /// Draw a point for an activity type in a zone: (x, y), or None if there is none.
+    fn sample(&mut self, zone: &str, activity: &str) -> PyResult<Option<(f64, f64)>> {
+        let point = LocationSampler::sample(&mut self.inner, zone, activity, &SampleContext::default()).map_err(err)?;
+        Ok(point.map(|p| (p.x, p.y)))
+    }
+}
+
+/// The travel data measures a formula reads, in the order they first appear, or None if
+/// that cannot be told from its text.
+#[pyfunction]
+pub fn measures(formula: &str) -> PyResult<Option<Vec<String>>> {
+    Ok(pam::planner::expr::Expression::parse(formula).map_err(err)?.od_measures())
+}
+
+/// Add the classes and functions of this file to a module.
+pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<OD>()?;
+    m.add_class::<ChoiceMNL>()?;
+    m.add_class::<FacilitySampler>()?;
+    m.add_function(wrap_pyfunction!(measures, m)?)?;
+    Ok(())
+}
