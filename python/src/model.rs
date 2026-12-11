@@ -18,7 +18,7 @@ use pam::samplers::facility::{FacilitySampler as PamFacilitySampler, FacilitySam
 use pam::value::Value;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyBytes, PyDict, PyList};
+use pyo3::types::{PyBool, PyBytes, PyDict};
 use std::collections::HashMap;
 
 pub(crate) fn invalid(message: impl Into<String>) -> PyErr {
@@ -57,28 +57,6 @@ pub(crate) fn frame(table: &Bound<'_, PyDict>) -> PyResult<Frame> {
         columns.insert(name, values);
     }
     Frame::from_columns(columns).map_err(err)
-}
-
-pub(crate) fn append_value(list: &Bound<'_, PyList>, v: Option<&Value>) -> PyResult<()> {
-    match v {
-        None | Some(Value::Null) => list.append(list.py().None()),
-        Some(Value::Bool(b)) => list.append(*b),
-        Some(Value::Int(i)) => list.append(*i),
-        Some(Value::Float(f)) => list.append(*f),
-        Some(Value::Str(s)) => list.append(s.as_str()),
-        Some(other) => list.append(other.to_text()),
-    }
-}
-
-pub(crate) fn set_value(dict: &Bound<'_, PyDict>, key: &str, v: &Value) -> PyResult<()> {
-    match v {
-        Value::Null => dict.set_item(key, dict.py().None()),
-        Value::Bool(b) => dict.set_item(key, *b),
-        Value::Int(i) => dict.set_item(key, *i),
-        Value::Float(f) => dict.set_item(key, *f),
-        Value::Str(s) => dict.set_item(key, s.as_str()),
-        other => dict.set_item(key, other.to_text()),
-    }
 }
 
 /// 64 bit floats from bytes in this machine's byte order, as `array.tobytes()` gives them.
@@ -237,6 +215,10 @@ impl OD {
     /// A measure by a mode from one origin to every destination.
     fn row(&self, py: Python<'_>, measure: &str, origin: &str, mode: &str) -> PyResult<Py<PyBytes>> {
         Ok(float_bytes(py, &self.inner.from_origin(measure, origin, mode).map_err(err)?))
+    }
+    /// A measure by a mode from every origin to one destination.
+    fn column(&self, py: Python<'_>, measure: &str, destination: &str, mode: &str) -> PyResult<Py<PyBytes>> {
+        Ok(float_bytes(py, &self.inner.to_destination(measure, destination, mode).map_err(err)?))
     }
     /// A single value.
     fn get(&self, measure: &str, origin: &str, destination: &str, mode: &str) -> PyResult<f64> {
@@ -451,6 +433,39 @@ impl FacilitySampler {
     /// Let activities of type `activity` draw from the facilities of type `other`.
     fn use_facilities_of(&mut self, activity: &str, other: &str) -> PyResult<()> {
         self.inner.use_facilities_of(activity, other).map_err(err)
+    }
+    /// Draw a point for each of many: `zones` and `activities` are each `(bytes of 32 bit
+    /// codes, list of categories)`, as text columns of a population are, one entry for each
+    /// draw. Returns the x and the y of the points as bytes of 64 bit floats, NaN where
+    /// there is no point.
+    fn sample_many(
+        &mut self,
+        py: Python<'_>,
+        zones: (Vec<u8>, Vec<String>),
+        activities: (Vec<u8>, Vec<String>),
+    ) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
+        let codes = |data: &[u8]| -> Vec<i32> { data.as_chunks::<4>().0.iter().map(|c| i32::from_ne_bytes(*c)).collect() };
+        let (zone_codes, activity_codes) = (codes(&zones.0), codes(&activities.0));
+        if zone_codes.len() != activity_codes.len() {
+            return Err(invalid("sample_many: zones and activities must be the same length"));
+        }
+        let name = |code: i32, categories: &[String], what: &str| -> PyResult<String> {
+            usize::try_from(code)
+                .ok()
+                .and_then(|i| categories.get(i))
+                .cloned()
+                .ok_or_else(|| invalid(format!("sample_many: {what} code {code} is not one of its categories")))
+        };
+        let (mut x, mut y) = (Vec::with_capacity(zone_codes.len()), Vec::with_capacity(zone_codes.len()));
+        for (zone, activity) in zone_codes.iter().zip(&activity_codes) {
+            let zone = name(*zone, &zones.1, "zone")?;
+            let activity = name(*activity, &activities.1, "activity")?;
+            let point =
+                LocationSampler::sample(&mut self.inner, &zone, &activity, &SampleContext::default()).map_err(err)?;
+            x.push(point.as_ref().map(|p| p.x).unwrap_or(f64::NAN));
+            y.push(point.as_ref().map(|p| p.y).unwrap_or(f64::NAN));
+        }
+        Ok((float_bytes(py, &x), float_bytes(py, &y)))
     }
     /// Draw a point for an activity type in a zone: (x, y), or None if there is none.
     fn sample(&mut self, zone: &str, activity: &str) -> PyResult<Option<(f64, f64)>> {

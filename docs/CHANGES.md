@@ -339,43 +339,59 @@ still takes one array and holds every matrix in full, `at`, `get`,
 `from_origin` and `to_destination` read as before, and `to_dense` gives
 the array back.
 
-### Python classes for a population in memory
+### A population in memory as tables of columns
 
 `pam_rust.Population` could be read, summarised, sampled and written. It
-can now be built from tables (`Population.from_tables`: trips, people and
-households as dicts of columns), looked at as tables (`plans`, `people`,
-`person_attributes`, `activity_counts`), changed (`merge_modes`,
-`set_points`, `clear_points`, `set_home_from_attribute`,
-`locate_activities`, `sample_home_points`, `sample_locations`,
-`update_leg_locations`) and written as travel diary tables
-(`write_tables`).
+can now be built from tables (`Population.from_tables`), written as travel
+diary tables (`write_tables`) and given places by a sampler
+(`sample_locations`). And it can be read and changed from Python, as three
+tables of columns: people, activities and legs (`python/src/tables.rs`).
 
-Three classes are new (`python/src/model.rs`):
+```python
+kind, data, zones = population.columns("activities", ["zone"])["zone"]
+codes = numpy.frombuffer(data, dtype="int32")          # a position in `zones` for each activity
+population.set_columns("activities", {"x": x.tobytes(), "y": y.tobytes()}, rows=chosen.tobytes())
+```
+
+A row is a position in population order. Numbers cross as bytes of 64 bit
+values and every text column (a zone, a type, a mode, an attribute) as 32
+bit codes with the list they index, so three million zone names are
+twelve megabytes. Columns are read for a range of rows, so a population
+of any size can be worked through a part at a time, and no object is made
+for a person, an activity or a leg.
+
+This is the whole of the interface for changing a population. A first
+version of this work instead added a method for each thing one program
+needed done (merge these modes, set a home from an attribute, place an
+activity type for listed people). Those were that program's rules under
+general names, and the next program would have needed its own. They were
+taken out before release: such a rule is a few lines on arrays in the
+program it belongs to, and this library does not need to know it.
+
+### Python classes for the engines
+
+What does need the library is the work done for each person at scale
+(`python/src/model.rs`):
 
 - `OD`: travel data, as above.
 - `ChoiceMNL`: the location and mode choice model on a population and
   travel data, with batching, a seed, the choices made, the sum of the
   probabilities of each alternative and, for small cases, every utility.
-- `FacilitySampler`: from a facilities file and a zones file.
+- `FacilitySampler`: from a facilities file and a zones file, with
+  `sample` and `sample_many` (a point for each of many zones and types).
   `use_facilities_of("business", "work")` lets an activity type with no
   facilities of its own draw from another's (also in Rust,
   `FacilitySampler::use_facilities_of`).
 
-Arrays cross as bytes of 64 bit floats (`array.tobytes()` in,
-`numpy.frombuffer` out), so the module still does not depend on NumPy.
-
-The Python crate is now also a Rust library. An extension that has a
-model of its own, written against `pam`, depends on it, calls
-`pam_rust::register` to offer every class above from its own module, and
-adds its model working on the same `Population` and `OD` objects. Two
-separate extensions could not share them.
+Arrays cross as bytes (`array.tobytes()` in, `numpy.frombuffer` out), so
+the module still does not depend on NumPy.
 
 ### Checked
 
 Unit tests in `planner/od.rs` for each form, for what is not held and for
 copies; tests of the Python classes in `python/tests/test_pam_rust.py`,
 including a model refused for a measure that was not given and the same
-model run once it is. The Python package is now built, linted and tested
+model run once it is, and columns read, written and refused. The Python package is now built, linted and tested
 on every change (`python` job in `.github/workflows/ci.yml`); before, it
 was built only for a release.
 

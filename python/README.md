@@ -4,7 +4,7 @@ The Rust `pam` (population activity modelling in very little memory) as a
 Python module. Its functions work on files and stream the population
 through one household at a time, so a population of any size can be
 processed on a laptop. Its classes hold a population in memory and apply
-models to it (see "Models on a population in memory").
+models to it (see "A population in memory").
 
 ```
 pip install maturin
@@ -35,16 +35,37 @@ pam.plots("plans.xml", "report.html")        # interactive charts, one page
 pam.formula("np.log(zones['jobs'])")         # -> "ln(zones.jobs)"
 ```
 
-## Models on a population in memory
+## A population in memory
 
 For a program that builds its own inputs and applies models between
-reading a population and writing it. Arrays cross as bytes of 64 bit
-floats, so NumPy is optional: `array.tobytes()` in, `numpy.frombuffer` out.
+reading a population and writing it. The population stays in Rust. Python
+sees it as three tables of columns (people, activities, legs) and never as
+an object for each person. Arrays cross as bytes, so NumPy is optional.
 
 ```python
 population = pam.Population.from_tables(           # dicts of column -> list
     {c: trips[c].tolist() for c in trips}, people={c: people[c].tolist() for c in people})
+people, activities, legs = population.sizes()
 
+# read columns: (kind, data, categories). Text comes as codes into a list.
+kind, data, modes = population.columns("legs", ["mode"])["mode"]
+codes = numpy.frombuffer(data, dtype="int32")
+
+# a rule of your own, on arrays: bus and rail are public transport
+modes = ["pt" if m in ("bus", "rail") else m for m in modes]
+population.set_columns("legs", {"mode": (codes.tobytes(), modes)})
+
+# rows from 1,000,000 up to 2,000,000 only; and values for chosen rows
+part = population.columns("activities", ["person", "type", "zone", "x", "y"], 1_000_000, 2_000_000)
+population.set_columns("activities", {"x": x.tobytes(), "y": y.tobytes()}, rows=chosen.astype("int64").tobytes())
+```
+
+The docstrings of `columns` and `set_columns` list the columns of each
+table. Missing is NaN in numbers and -1 in codes.
+
+## Engines
+
+```python
 od = pam.OD(["time", "price"], zones, zones, ["car", "bus"])    # nothing held yet
 for mode in ("car", "bus"):
     od.set_matrix("time", mode, times[mode].tobytes())          # in full: origins by destinations
@@ -72,10 +93,8 @@ population.write_tables("tables", crs="EPSG:27700", to_crs="EPSG:4326")
 `od.stored_values` against `od.dense_values` says how much is held. A
 measure is held in the form it was given in, never one worked out from
 its values, and one that was not given is an error to read, not a zero.
-`pam.measures(formula)` lists the measures a formula reads.
-
-To add a model of your own in Rust that works on the same objects, depend
-on this crate as a library and call `pam_rust::register` from your module.
+`od.row(measure, origin, mode)` gives one row without the matrix leaving
+Rust. `pam.measures(formula)` lists the measures a formula reads.
 
 File names choose the format: MATSim plans (`.xml`, `.xml.gz`), the
 lossless save format (`.jsonl`, `.jsonl.gz`), travel diary csv, and (output

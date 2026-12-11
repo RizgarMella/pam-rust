@@ -126,12 +126,60 @@ def diary():
             "purp": ["work", "home", "work", "home"], "mode": ["car", "car", "bus", "bus"],
             "tst": [480, 1020, 500, 1000], "tet": [510, 1050, 540, 1040], "freq": [1, 1, 1, 1]}
 
+def column(population, table, name, start=0, stop=None):
+    """A column as a list: numbers, or texts with None for missing."""
+    from array import array
+    kind, data, categories = population.columns(table, [name], start, stop)[name]
+    if kind == "codes":
+        return [None if code < 0 else categories[code] for code in array("i", data)]
+    values = list(array("d" if kind == "float64" else "q", data))
+    return [None if v != v else v for v in values]
+
+def codes(texts):
+    """A text column to write: (bytes of codes, categories), None as -1."""
+    from array import array
+    categories = sorted({t for t in texts if t is not None})
+    return array("i", [-1 if t is None else categories.index(t) for t in texts]).tobytes(), categories
+
+def test_population_as_tables_of_columns():
+    population = pam.Population.from_tables(diary(), people={"pid": [1, 2], "hid": [1, 2], "age": [30, None],
+                                                              "region": ["North West", "London"]})
+    assert population.sizes() == (2, 6, 4)
+    assert column(population, "people", "pid") == ["1", "2"]
+    assert column(population, "people", "home_zone") == ["a", "b"]
+    assert column(population, "people", "attribute:age") == [30.0, None]          # numbers, missing kept
+    assert column(population, "people", "attribute:region") == ["North West", "London"]
+    assert column(population, "people", "first_activity") == [0, 3] and column(population, "people", "legs") == [2, 2]
+    assert column(population, "activities", "type") == ["home", "work", "home"] * 2
+    assert column(population, "activities", "person") == [0, 0, 0, 1, 1, 1]
+    assert column(population, "activities", "zone", 3, 5) == ["b", "a"]            # a range of rows
+    assert column(population, "legs", "mode") == ["car", "car", "bus", "bus"]
+    assert column(population, "legs", "start", 0, 1) == [480 * 60.0]
+
+    # a rule written outside: bus is public transport, and person 2 works in zone b at a point
+    modes = column(population, "legs", "mode")
+    assert population.set_columns("legs", {"mode": codes(["pt" if m == "bus" else m for m in modes])}) == 4
+    assert column(population, "legs", "mode") == ["car", "car", "pt", "pt"]
+    rows = __import__("array").array("q", [4]).tobytes()
+    assert population.set_columns("activities", {"zone": codes(["b"]), "x": doubles([10.5]), "y": doubles([20.5])}, rows) == 1
+    assert column(population, "activities", "zone") == ["a", "b", "a", "b", "b", "b"]
+    assert column(population, "activities", "x") == [None, None, None, None, 10.5, None]
+    population.set_columns("activities", {"x": doubles([float("nan")])}, rows)       # either missing: no point
+    assert column(population, "activities", "y") == [None] * 6
+    population.set_columns("people", {"home_zone": codes(["b", None]), "attribute:band": codes(["x", "y"])})
+    assert column(population, "people", "home_zone")[0] == "b" and column(population, "people", "attribute:band") == ["x", "y"]
+    for bad in (lambda: population.columns("trips", ["mode"]), lambda: population.columns("legs", ["colour"]),
+                lambda: population.set_columns("legs", {"start": doubles([0.0] * 4)}),
+                lambda: population.set_columns("legs", {"mode": doubles([0.0] * 4)})):
+        try:
+            bad()
+            raise AssertionError("should raise")
+        except ValueError:
+            pass
+
 def test_choice_model_on_a_population_from_tables():
     population = pam.Population.from_tables(diary(), people={"pid": [1, 2], "hid": [1, 2], "age": [30, 40]})
     assert population.num_people == 2
-    people = population.people(["age"])
-    assert people["home_area"] == ["a", "b"] and people["age"] == [30, 40]
-    assert population.activity_counts("work") == [1, 1]
 
     utility = "-0.1 * od.time(from: person.home.area) + od.price(from: person.home.area)"
     assert pam.measures(utility) == ["time", "price"]
@@ -165,13 +213,10 @@ def test_choice_model_on_a_population_from_tables():
     od.set_by_destination("price", "bus", doubles([-50, -50]))
     model.set_od(od)
     model.apply(population)
-    plans = population.plans()
-    work = [i for i, name in enumerate(plans["name"]) if name == "work"]
-    assert [plans["area"][i] for i in work] == ["b", "b"]
-    assert [plans["name"][i - 1] for i in work] == ["car", "car"]
-    population.update_leg_locations()
-    plans = population.plans()
-    assert [plans["area"][i - 1] for i in work] == ["b", "b"]
+    types, zones, modes = (column(population, "activities", "type"), column(population, "activities", "zone"),
+                           column(population, "legs", "mode"))
+    assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
+    assert modes[0] == "car" and modes[2] == "car"
 
 if __name__ == "__main__":
     for name, test in sorted(globals().items()):
