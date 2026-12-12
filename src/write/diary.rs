@@ -429,10 +429,10 @@ mod tests {
 
     /// The files of both ways of writing are the same, byte for byte. Returns how many.
     /// `test` names the folders, which no other test may share: tests run side by side.
-    fn same_files(test: &str, population: &Population, crs: Option<&str>, to_crs: Option<&str>, geojson: bool) -> usize {
+    fn same_files(test: &str, people: &Population, crs: Option<&str>, to_crs: Option<&str>, geojson: bool) -> usize {
         let (whole, streamed) = (scratch(&format!("{test}-whole")), scratch(&format!("{test}-streamed")));
-        from_whole_tables(population, &whole, crs, to_crs, geojson.then_some(GeoFormat::GeoJson)).unwrap();
-        a_row_at_a_time(population, &streamed, crs, to_crs, geojson).unwrap();
+        from_whole_tables(people, &whole, crs, to_crs, geojson.then_some(GeoFormat::GeoJson)).unwrap();
+        a_row_at_a_time(people, &streamed, crs, to_crs, geojson).unwrap();
         let names = files(&whole);
         assert_eq!(names, files(&streamed));
         for name in &names {
