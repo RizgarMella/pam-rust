@@ -627,8 +627,8 @@ impl ChoiceModel {
             let task = &idxs[first];
             let together = |idx: &&ChoiceIdx| idx.household == task.household && idx.hid == task.hid;
             let end = first + idxs[first..].iter().take_while(together).count();
-            let position = position_of(population, task)
-                .map_err(|_| PamError::NotFound(format!("{}/{}", task.hid, task.pid)))?;
+            let position =
+                position_of(population, task).map_err(|_| PamError::NotFound(format!("{}/{}", task.hid, task.pid)))?;
             population.change(position, &mut |hh: &mut Household| -> Result<()> {
                 for (idx, selection) in idxs[first..end].iter().zip(&selections.selections[first..end]) {
                     if !(once_per_agent && pid == Some(idx.pid.as_str())) {

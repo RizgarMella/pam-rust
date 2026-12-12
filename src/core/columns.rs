@@ -785,9 +785,9 @@ impl Columns {
         if self.whole.is_empty() {
             return (self.people.pid.len(), self.activities.rows(), self.legs.rows());
         }
-        (0..self.count()).map(|position| self.shape_at(position)).fold((0, 0, 0), |all, one| {
-            (all.0 + one.0, all.1 + one.1, all.2 + one.2)
-        })
+        (0..self.count())
+            .map(|position| self.shape_at(position))
+            .fold((0, 0, 0), |all, one| (all.0 + one.0, all.1 + one.1, all.2 + one.2))
     }
 
     /// How many households are kept as objects, for having something the columns have no

@@ -477,7 +477,7 @@ fn each_household(py: Python<'_>, path: &str, callback: Py<PyAny>, household_key
 /// How the households of a [`Population`] are held.
 pub enum Inner {
     /// An object for each household, person, activity and leg.
-    Objects(PamPopulation),
+    Objects(Box<PamPopulation>),
     /// Columns of values (`pam::core::Columns`), in a tenth of the memory or less.
     Columns(Box<PamColumns>),
 }
@@ -486,14 +486,14 @@ impl Inner {
     /// The households, however they are held.
     pub fn households(&self) -> &dyn Households {
         match self {
-            Inner::Objects(population) => population,
+            Inner::Objects(population) => population.as_ref(),
             Inner::Columns(columns) => columns.as_ref(),
         }
     }
     /// The households, to change them.
     pub fn households_mut(&mut self) -> &mut dyn Households {
         match self {
-            Inner::Objects(population) => population,
+            Inner::Objects(population) => population.as_mut(),
             Inner::Columns(columns) => columns.as_mut(),
         }
     }
@@ -547,11 +547,12 @@ impl Population {
             "objects" => false,
             other => return Err(model::invalid(format!("a population is held as objects or as columns, not {other}"))),
         };
-        self.inner = match (std::mem::replace(&mut self.inner, Inner::Objects(PamPopulation::new())), columns) {
+        let nobody = Inner::Objects(Box::new(PamPopulation::new()));
+        self.inner = match (std::mem::replace(&mut self.inner, nobody), columns) {
             (Inner::Objects(population), true) => {
-                Inner::Columns(Box::new(py.detach(move || PamColumns::from_population(population)).map_err(err)?))
+                Inner::Columns(Box::new(py.detach(move || PamColumns::from_population(*population)).map_err(err)?))
             }
-            (Inner::Columns(held), false) => Inner::Objects(py.detach(move || held.to_population())),
+            (Inner::Columns(held), false) => Inner::Objects(Box::new(py.detach(move || held.to_population()))),
             (inner, _) => inner,
         };
         Ok(())
@@ -589,14 +590,14 @@ impl Population {
     fn sample(&self, size: f64, seed: Option<u64>) -> PyResult<Population> {
         let objects;
         let population = match &self.inner {
-            Inner::Objects(population) => population,
+            Inner::Objects(population) => population.as_ref(),
             Inner::Columns(columns) => {
                 objects = columns.to_population();
                 &objects
             }
         };
         let inner = pam::samplers::population::sample(population, size, &mut Random::new(seed), false).map_err(err)?;
-        Ok(Population { inner: Inner::Objects(inner), household_key: self.household_key.clone() })
+        Ok(Population { inner: Inner::Objects(Box::new(inner)), household_key: self.household_key.clone() })
     }
     /// A population from travel diary tables: trips, and optionally people and households,
     /// each a dict of column name to list of values (`{c: df[c].tolist() for c in df}`).
@@ -623,7 +624,7 @@ impl Population {
                 if columns {
                     return Ok(Inner::Columns(Box::new(PamColumns::from_population(population)?)));
                 }
-                Ok(Inner::Objects(population))
+                Ok(Inner::Objects(Box::new(population)))
             })
             .map_err(err)?;
         Ok(Population { inner, household_key: household_key.to_string() })
@@ -691,7 +692,7 @@ impl Population {
     /// The number of rows of the three tables: (people, activities, legs).
     fn sizes(&self) -> (usize, usize, usize) {
         match &self.inner {
-            Inner::Objects(population) => tables::sizes(population),
+            Inner::Objects(population) => tables::sizes(population.as_ref()),
             Inner::Columns(columns) => columns.sizes(),
         }
     }
@@ -807,7 +808,7 @@ fn read(
                 .map(|_| population)
         })
         .map_err(err)?;
-    Ok(Population { inner: Inner::Objects(inner), household_key: household_key.to_string() })
+    Ok(Population { inner: Inner::Objects(Box::new(inner)), household_key: household_key.to_string() })
 }
 
 /// Set how many threads read and write plans. Call before anything else;
