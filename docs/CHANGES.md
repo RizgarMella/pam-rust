@@ -476,6 +476,32 @@ data gives the same choices and utilities as on the matrix in full at a
 tolerance of zero, and utilities and expected totals within the bound the
 tolerance implies at 0.000001 and 0.01.
 
+### Tables written a household at a time
+
+`write::to_csv` (Python: `Population.write_tables`) built the four tables
+whole, every row a map of column name to value, and then wrote them. The
+memory that took grew with the population and was the largest of a run:
+about 7 GB for 565,000 people.
+
+It now goes through the population twice. The first time it only notes,
+for each table, the columns in the order they are first met and what each
+column holds (which decides how a value is written: a whole number as a
+decimal in a column that also has decimals or gaps, a time as a date in a
+column of midnights). The second time it writes each household's rows to
+the csv files, and to the GeoJSON files where a table has geometry, as it
+reaches them. Nothing the size of the population is held.
+
+The files are the same, byte for byte. `write/diary.rs` keeps the
+whole-table way for GeoPackage and GeoParquet, which are written from a
+whole table, and a test writes three populations (two plans files and a
+travel diary, with and without coordinate systems and geometry) and an
+empty one both ways and compares every file.
+
+Reading was already this way where it can be: `read_matsim` builds each
+person as it reaches them in the plans file. A travel diary is still read
+whole, because its three tables are linked to each other before any plan
+is built.
+
 ## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a

@@ -607,7 +607,8 @@ impl Population {
     }
     /// Write the tables of a travel diary to a folder: `households.csv`, `people.csv`,
     /// `legs.csv` and `activities.csv`, and with `geojson` the same with geometry. `crs` is
-    /// the coordinate system of the points and `to_crs` the one to write them in.
+    /// the coordinate system of the points and `to_crs` the one to write them in. The files
+    /// are written a household at a time, so this takes little memory at any size.
     #[pyo3(signature = (folder, crs=None, to_crs=None, geojson=true))]
     fn write_tables(
         &self,

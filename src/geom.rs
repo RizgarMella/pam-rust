@@ -287,59 +287,68 @@ fn json_str(s: &str) -> String {
     serde_json::Value::String(s.to_string()).to_string()
 }
 
-/// Write a table and matching row geometries as GeoJSON, laid out as GDAL does.
-/// Rows without a geometry are written with a null geometry.
-pub fn write_geojson(
-    table: &Table,
-    geometries: &[Option<RowGeometry>],
-    path: &str,
-    crs: Option<&str>,
-    to_crs: Option<&str>,
-) -> Result<()> {
-    let transformer = match (crs, to_crs) {
-        (Some(from), Some(to)) => Some(Transformer::new(from, to)?),
-        _ => None,
-    };
-    let out_crs = if crs.is_some() { to_crs.or(crs) } else { None };
-    let geographic = transformer.as_ref().map(|t| t.to_is_latlong()).unwrap_or(false);
-    let tr = |p: &Point| -> Result<Point> {
-        match &transformer {
+/// A GeoJSON file written a feature at a time, laid out as GDAL does.
+pub struct GeoJsonWriter {
+    out: std::io::BufWriter<std::fs::File>,
+    transformer: Option<Transformer>,
+    geographic: bool,
+    features: usize,
+}
+
+impl GeoJsonWriter {
+    /// Start the file. `crs` is the coordinate system of the geometries; if `to_crs` is
+    /// given too they are reprojected to it.
+    pub fn create(path: &str, crs: Option<&str>, to_crs: Option<&str>) -> Result<GeoJsonWriter> {
+        use std::io::Write;
+        let transformer = match (crs, to_crs) {
+            (Some(from), Some(to)) => Some(Transformer::new(from, to)?),
+            _ => None,
+        };
+        let out_crs = if crs.is_some() { to_crs.or(crs) } else { None };
+        let geographic = transformer.as_ref().map(|t| t.to_is_latlong()).unwrap_or(false);
+        let name = Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or("layer");
+        let mut head = String::new();
+        head.push_str("{\n\"type\": \"FeatureCollection\",\n");
+        head.push_str(&format!("\"name\": {},\n", json_str(name)));
+        if let Some(c) = out_crs {
+            let code = epsg_code(c)?;
+            let urn = if code == 4326 {
+                "urn:ogc:def:crs:OGC:1.3:CRS84".to_string()
+            } else {
+                format!("urn:ogc:def:crs:EPSG::{code}")
+            };
+            let named = format!("{{ \"type\": \"name\", \"properties\": {{ \"name\": \"{urn}\" }} }}");
+            head.push_str(&format!("\"crs\": {named},\n"));
+        }
+        head.push_str("\"features\": [\n");
+        let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
+        out.write_all(head.as_bytes())?;
+        Ok(GeoJsonWriter { out, transformer, geographic, features: 0 })
+    }
+    fn point(&self, p: &Point) -> Result<Point> {
+        match &self.transformer {
             Some(t) => t.transform(*p),
             None => Ok(*p),
         }
-    };
-    let name = Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or("layer");
-    let mut out = String::new();
-    out.push_str("{\n\"type\": \"FeatureCollection\",\n");
-    out.push_str(&format!("\"name\": {},\n", json_str(name)));
-    if let Some(c) = out_crs {
-        let code = epsg_code(c)?;
-        let urn = if code == 4326 {
-            "urn:ogc:def:crs:OGC:1.3:CRS84".to_string()
-        } else {
-            format!("urn:ogc:def:crs:EPSG::{code}")
-        };
-        out.push_str(&format!("\"crs\": {{ \"type\": \"name\", \"properties\": {{ \"name\": \"{urn}\" }} }},\n"));
     }
-    out.push_str("\"features\": [\n");
-    // a numeric column with missing values or floats is written as reals
-    let float_cols: Vec<bool> = (0..table.columns.len())
-        .map(|c| {
-            let any_float = table.rows.iter().any(|r| matches!(r[c], Cell::Float(_)));
-            let any_null = table.rows.iter().any(|r| r[c].is_null());
-            let any_int = table.rows.iter().any(|r| matches!(r[c], Cell::Int(_)));
-            any_float || (any_null && any_int)
-        })
-        .collect();
-    let n = table.rows.len();
-    for (i, row) in table.rows.iter().enumerate() {
+    /// Write one feature: its cells under their column names, and its geometry (null if it
+    /// has none). `real` says, for each column, whether its whole numbers are written as
+    /// reals: a numeric column with missing values or decimals is.
+    pub fn feature(
+        &mut self,
+        columns: &[String],
+        cells: &[&Cell],
+        real: &[bool],
+        geometry: Option<&RowGeometry>,
+    ) -> Result<()> {
+        use std::io::Write;
         let mut props: Vec<String> = Vec::new();
-        for (c, (col, cell)) in table.columns.iter().zip(row).enumerate() {
+        for (c, (col, cell)) in columns.iter().zip(cells).enumerate() {
             let v = match cell {
                 Cell::Null => "null".to_string(),
                 Cell::Bool(b) => b.to_string(),
                 Cell::Int(i) => {
-                    if float_cols[c] {
+                    if real[c] {
                         crate::text::float_str(*i as f64)
                     } else {
                         i.to_string()
@@ -353,10 +362,11 @@ pub fn write_geojson(
             };
             props.push(format!("{}: {v}", json_str(col)));
         }
-        let geom = match geometries.get(i).and_then(|g| g.as_ref()) {
+        let geographic = self.geographic;
+        let geom = match geometry {
             None => "null".to_string(),
             Some(RowGeometry::Point(p)) => {
-                let p = tr(p)?;
+                let p = self.point(p)?;
                 format!(
                     "{{ \"type\": \"Point\", \"coordinates\": [ {}, {} ] }}",
                     fmt_coord(p.x, geographic),
@@ -364,7 +374,7 @@ pub fn write_geojson(
                 )
             }
             Some(RowGeometry::Line(a, b)) => {
-                let (a, b) = (tr(a)?, tr(b)?);
+                let (a, b) = (self.point(a)?, self.point(b)?);
                 format!(
                     "{{ \"type\": \"LineString\", \"coordinates\": [ [ {}, {} ], [ {}, {} ] ] }}",
                     fmt_coord(a.x, geographic),
@@ -374,13 +384,49 @@ pub fn write_geojson(
                 )
             }
         };
-        out.push_str(&format!(
-            "{{ \"type\": \"Feature\", \"properties\": {{ {} }}, \"geometry\": {geom} }}{}\n",
-            props.join(", "),
-            if i + 1 < n { "," } else { "" }
-        ));
+        // a comma closes every feature but the last, so it is written when the next one comes
+        if self.features > 0 {
+            self.out.write_all(b",\n")?;
+        }
+        self.features += 1;
+        let properties = props.join(", ");
+        write!(self.out, "{{ \"type\": \"Feature\", \"properties\": {{ {properties} }}, \"geometry\": {geom} }}")?;
+        Ok(())
     }
-    out.push_str("]\n}\n");
-    std::fs::write(path, out)?;
-    Ok(())
+    /// Close the list of features and the file.
+    pub fn finish(mut self) -> Result<()> {
+        use std::io::Write;
+        if self.features > 0 {
+            self.out.write_all(b"\n")?;
+        }
+        self.out.write_all(b"]\n}\n")?;
+        self.out.flush()?;
+        Ok(())
+    }
+}
+
+/// Write a table and matching row geometries as GeoJSON, laid out as GDAL does.
+/// Rows without a geometry are written with a null geometry.
+pub fn write_geojson(
+    table: &Table,
+    geometries: &[Option<RowGeometry>],
+    path: &str,
+    crs: Option<&str>,
+    to_crs: Option<&str>,
+) -> Result<()> {
+    // a numeric column with missing values or floats is written as reals
+    let real: Vec<bool> = (0..table.columns.len())
+        .map(|c| {
+            let any_float = table.rows.iter().any(|r| matches!(r[c], Cell::Float(_)));
+            let any_null = table.rows.iter().any(|r| r[c].is_null());
+            let any_int = table.rows.iter().any(|r| matches!(r[c], Cell::Int(_)));
+            any_float || (any_null && any_int)
+        })
+        .collect();
+    let mut writer = GeoJsonWriter::create(path, crs, to_crs)?;
+    for (i, row) in table.rows.iter().enumerate() {
+        let cells: Vec<&Cell> = row.iter().collect();
+        writer.feature(&table.columns, &cells, &real, geometries.get(i).and_then(|g| g.as_ref()))?;
+    }
+    writer.finish()
 }
