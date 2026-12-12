@@ -12,7 +12,7 @@
 pub mod model;
 mod tables;
 
-use pam::core::{Household, Population as PamPopulation};
+use pam::core::{Columns as PamColumns, Household, Households, Population as PamPopulation};
 use pam::error::PamError;
 use pam::formats::{DiaryInput, SinkOptions};
 use pam::pipeline::{HouseholdSource, SourceOptions};
@@ -474,13 +474,42 @@ fn each_household(py: Python<'_>, path: &str, callback: Py<PyAny>, household_key
     }
 }
 
+/// How the households of a [`Population`] are held.
+pub enum Inner {
+    /// An object for each household, person, activity and leg.
+    Objects(PamPopulation),
+    /// Columns of values (`pam::core::Columns`), in a tenth of the memory or less.
+    Columns(Box<PamColumns>),
+}
+
+impl Inner {
+    /// The households, however they are held.
+    pub fn households(&self) -> &dyn Households {
+        match self {
+            Inner::Objects(population) => population,
+            Inner::Columns(columns) => columns.as_ref(),
+        }
+    }
+    /// The households, to change them.
+    pub fn households_mut(&mut self) -> &mut dyn Households {
+        match self {
+            Inner::Objects(population) => population,
+            Inner::Columns(columns) => columns.as_mut(),
+        }
+    }
+}
+
 /// A population held in memory: for interactive work, and for a program that
 /// applies models to it between building or reading it and writing it. The
 /// functions that work on files need far less memory for anything they can do.
+///
+/// The households are held as objects, or as columns in a tenth of the memory or
+/// less (`columns=True` to `from_tables`, or `hold_as`). Everything here works
+/// the same on either, and gives the same results.
 #[pyclass(name = "Population")]
 pub struct Population {
-    /// The population.
-    pub inner: PamPopulation,
+    /// The households.
+    pub inner: Inner,
     /// The person attribute the household id is written to in MATSim plans.
     pub household_key: String,
 }
@@ -489,58 +518,112 @@ pub struct Population {
 impl Population {
     /// The number of households.
     fn __len__(&self) -> usize {
-        self.inner.households.len()
+        self.inner.households().count()
     }
     fn __repr__(&self) -> String {
-        format!("<pam_rust.Population: {} households, {} people>", self.inner.households.len(), self.num_people())
+        format!("<pam_rust.Population: {} households, {} people>", self.__len__(), self.num_people())
     }
     /// The number of people.
     #[getter]
     fn num_people(&self) -> usize {
-        self.inner.households.values().map(|h| h.len()).sum()
+        self.sizes().0
+    }
+    /// How the households are held: `"objects"` or `"columns"`.
+    #[getter]
+    fn form(&self) -> &'static str {
+        match self.inner {
+            Inner::Objects(_) => "objects",
+            Inner::Columns(_) => "columns",
+        }
+    }
+    /// Hold the households as `"columns"` or as `"objects"` from here on. As columns they
+    /// take a tenth of the memory or less, and a household is made into objects only while
+    /// it is being worked on; nothing a household holds is lost either way. Columns hold
+    /// up to four thousand million people, and four gigabytes of ids: past that this
+    /// fails, and the population is left empty.
+    fn hold_as(&mut self, py: Python<'_>, form: &str) -> PyResult<()> {
+        let columns = match form {
+            "columns" => true,
+            "objects" => false,
+            other => return Err(model::invalid(format!("a population is held as objects or as columns, not {other}"))),
+        };
+        self.inner = match (std::mem::replace(&mut self.inner, Inner::Objects(PamPopulation::new())), columns) {
+            (Inner::Objects(population), true) => {
+                Inner::Columns(Box::new(py.detach(move || PamColumns::from_population(population)).map_err(err)?))
+            }
+            (Inner::Columns(held), false) => Inner::Objects(py.detach(move || held.to_population())),
+            (inner, _) => inner,
+        };
+        Ok(())
     }
     /// Numbers of households, people, activities and legs.
     fn stats(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        let s = self.inner.stats();
-        to_py(
-            py,
-            &json!({ "num_households": s.num_households, "num_people": s.num_people, "num_activities": s.num_activities, "num_legs": s.num_legs }),
-        )
+        let (people, activities, legs) = self.sizes();
+        let mut stats = serde_json::Map::new();
+        stats.insert("num_households".to_string(), json!(self.__len__()));
+        stats.insert("num_people".to_string(), json!(people));
+        stats.insert("num_activities".to_string(), json!(activities));
+        stats.insert("num_legs".to_string(), json!(legs));
+        to_py(py, &Json::Object(stats))
     }
     /// The summary as text, optionally split by a person attribute.
     #[pyo3(signature = (by=None))]
     fn summary(&self, by: Option<&str>) -> PyResult<String> {
-        pam::report::summary::plain_summary(&self.inner, by).map_err(err)
+        let mut builder = SummaryBuilder::new(by);
+        let mut add = |_: usize, household: &Household| builder.add_household(household);
+        self.inner.households().each(&mut add).map_err(err)?;
+        Ok(builder.finish(false))
     }
     /// The households as a list of dicts (see `each_household`).
     fn households(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        to_py(py, &Json::Array(self.inner.households.values().map(household_json).collect()))
+        let mut all = Vec::with_capacity(self.__len__());
+        let mut add = |_: usize, household: &Household| -> pam::Result<()> {
+            all.push(household_json(household));
+            Ok(())
+        };
+        self.inner.households().each(&mut add).map_err(err)?;
+        to_py(py, &Json::Array(all))
     }
-    /// A sample of this population (see `sample`).
+    /// A sample of this population (see `sample`), held as objects.
     #[pyo3(signature = (size, seed=None))]
     fn sample(&self, size: f64, seed: Option<u64>) -> PyResult<Population> {
-        let inner = pam::samplers::population::sample(&self.inner, size, &mut Random::new(seed), false).map_err(err)?;
-        Ok(Population { inner, household_key: self.household_key.clone() })
+        let objects;
+        let population = match &self.inner {
+            Inner::Objects(population) => population,
+            Inner::Columns(columns) => {
+                objects = columns.to_population();
+                &objects
+            }
+        };
+        let inner = pam::samplers::population::sample(population, size, &mut Random::new(seed), false).map_err(err)?;
+        Ok(Population { inner: Inner::Objects(inner), household_key: self.household_key.clone() })
     }
     /// A population from travel diary tables: trips, and optionally people and households,
     /// each a dict of column name to list of values (`{c: df[c].tolist() for c in df}`).
     /// The columns are those of a travel diary: `pid`, `hid`, `seq`, `hzone`, `ozone`,
-    /// `dzone`, `purp`, `mode`, `tst`, `tet` and `freq` for trips.
+    /// `dzone`, `purp`, `mode`, `tst`, `tet` and `freq` for trips. With `columns` the
+    /// households are held as columns (see `hold_as`), and so are those `add_tables` adds.
     #[staticmethod]
-    #[pyo3(signature = (trips, people=None, households=None, household_key="hid"))]
+    #[pyo3(signature = (trips, people=None, households=None, household_key="hid", columns=false))]
     fn from_tables(
         py: Python<'_>,
         trips: &Bound<'_, PyDict>,
         people: Option<&Bound<'_, PyDict>>,
         households: Option<&Bound<'_, PyDict>>,
         household_key: &str,
+        columns: bool,
     ) -> PyResult<Population> {
         let trips = model::frame(trips)?;
         let people = people.map(model::frame).transpose()?;
         let households = households.map(model::frame).transpose()?;
         let inner = py
-            .detach(move || {
-                pam::read::load_travel_diary(trips, people, households, &pam::read::DiaryOptions::default())
+            .detach(move || -> pam::Result<Inner> {
+                let options = pam::read::DiaryOptions::default();
+                let population = pam::read::load_travel_diary(trips, people, households, &options)?;
+                if columns {
+                    return Ok(Inner::Columns(Box::new(PamColumns::from_population(population)?)));
+                }
+                Ok(Inner::Objects(population))
             })
             .map_err(err)?;
         Ok(Population { inner, household_key: household_key.to_string() })
@@ -571,16 +654,26 @@ impl Population {
                 pam::read::load_travel_diary(trips, people, households, &pam::read::DiaryOptions::default())
             })
             .map_err(err)?;
-        self.inner.append(more).map_err(err)
+        match &mut self.inner {
+            Inner::Objects(population) => population.append(more),
+            Inner::Columns(columns) => columns.append(more),
+        }
+        .map_err(err)
     }
     /// The bytes the population holds, by what holds them: `households`, `people`,
     /// `attributes` (a name and a value each), `plans` (activities and legs), `text` (ids
     /// and attribute values that are text) and `total`; and the bytes one `person`,
-    /// one `activity_or_leg` and one `attribute` takes. An account made by adding up
-    /// sizes, which leaves out what the allocator adds around each piece.
+    /// one `activity_or_leg` and one `attribute` takes as an object. An account made by
+    /// adding up sizes, which leaves out what the allocator adds around each piece: for
+    /// objects that is a great deal, for columns next to nothing. `form` is how the
+    /// households are held, and `kept_as_objects` how many of them are objects: all of
+    /// them, or for columns those with something the columns have no place for.
     fn held(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
         use std::mem::size_of;
-        let held = self.inner.held();
+        let (held, kept) = match &self.inner {
+            Inner::Objects(population) => (population.held(), population.households.len()),
+            Inner::Columns(columns) => (columns.held(), columns.kept_as_objects()),
+        };
         let out = PyDict::new(py);
         out.set_item("households", held.households)?;
         out.set_item("people", held.people)?;
@@ -591,11 +684,16 @@ impl Population {
         out.set_item("person", size_of::<pam::core::Person>())?;
         out.set_item("activity_or_leg", size_of::<pam::activity::PlanComponent>())?;
         out.set_item("attribute", size_of::<(pam::sym::Sym, pam::value::Value)>())?;
+        out.set_item("form", self.form())?;
+        out.set_item("kept_as_objects", kept)?;
         Ok(out.unbind())
     }
     /// The number of rows of the three tables: (people, activities, legs).
     fn sizes(&self) -> (usize, usize, usize) {
-        tables::sizes(&self.inner)
+        match &self.inner {
+            Inner::Objects(population) => tables::sizes(population),
+            Inner::Columns(columns) => columns.sizes(),
+        }
     }
     /// Columns of one of the tables `people`, `activities` and `legs`, for the rows from
     /// `start` up to `stop` (all of them if not given). A row is a position in population
@@ -618,7 +716,7 @@ impl Population {
         start: usize,
         stop: Option<usize>,
     ) -> PyResult<Py<PyDict>> {
-        tables::read(py, &self.inner, table, names, start, stop)
+        tables::read(py, self.inner.households(), table, names, start, stop)
     }
     /// Write columns of a table: a dict of column name to bytes of 64 bit floats (NaN for
     /// missing), or for text `(bytes of 32 bit codes, list of categories)` with -1 for
@@ -636,7 +734,7 @@ impl Population {
         rows: Option<&[u8]>,
         start: usize,
     ) -> PyResult<usize> {
-        tables::write(&mut self.inner, table, values, rows, start)
+        tables::write(self.inner.households_mut(), table, values, rows, start)
     }
     /// Draw a point for each activity in its zone. Each household gets one home point, and
     /// activities of the same type in the same zone within a household share a point.
@@ -649,9 +747,10 @@ impl Population {
         location_override: bool,
         joint_trips_prefix: &str,
     ) -> PyResult<()> {
-        let inner = &mut self.inner;
+        let inner = self.inner.households_mut();
         let sampler = &mut sampler.inner;
-        py.detach(|| inner.sample_locs(sampler, None, joint_trips_prefix, location_override)).map_err(err)
+        py.detach(|| pam::core::sample_locations(inner, sampler, None, joint_trips_prefix, location_override, false))
+            .map_err(err)
     }
     /// Write the tables of a travel diary to a folder: `households.csv`, `people.csv`,
     /// `legs.csv` and `activities.csv`, and with `geojson` the same with geometry. `crs` is
@@ -666,7 +765,7 @@ impl Population {
         to_crs: Option<&str>,
         geojson: bool,
     ) -> PyResult<()> {
-        let inner = &self.inner;
+        let inner = self.inner.households();
         py.detach(|| pam::write::to_csv(inner, folder, crs, to_crs, geojson)).map_err(err)
     }
     /// Write the population. The file name chooses the format (see `convert`).
@@ -674,9 +773,8 @@ impl Population {
     fn write(&self, path: &str, keep_non_selected: bool) -> PyResult<()> {
         let options = SinkOptions { household_key: Some(self.household_key.clone()), comment: None, keep_non_selected };
         let mut sink = pam::formats::create(path, &options).map_err(err)?;
-        for household in self.inner.households.values() {
-            sink.add(household.clone()).map_err(err)?;
-        }
+        let mut add = |_: usize, household: &Household| sink.add(household.clone());
+        self.inner.households().each(&mut add).map_err(err)?;
         sink.finish().map_err(err)
     }
 }
@@ -709,7 +807,7 @@ fn read(
                 .map(|_| population)
         })
         .map_err(err)?;
-    Ok(Population { inner, household_key: household_key.to_string() })
+    Ok(Population { inner: Inner::Objects(inner), household_key: household_key.to_string() })
 }
 
 /// Set how many threads read and write plans. Call before anything else;

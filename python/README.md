@@ -47,6 +47,11 @@ population = pam.Population.from_tables(           # dicts of column -> list
     {c: trips[c].tolist() for c in trips}, people={c: people[c].tolist() for c in people})
 people, activities, legs = population.sizes()
 
+# a large population: held as columns it takes a tenth of the memory or less, and
+# everything below works the same (also population.hold_as("columns") at any time)
+population = pam.Population.from_tables(trips_part, people=people_part, columns=True)
+population.add_tables(next_trips_part, people=next_people_part)
+
 # read columns: (kind, data, categories). Text comes as codes into a list.
 kind, data, modes = population.columns("legs", ["mode"])["mode"]
 codes = numpy.frombuffer(data, dtype="int32")

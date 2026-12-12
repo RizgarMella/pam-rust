@@ -1,6 +1,7 @@
 //! Methods for cropping plans outside core areas.
 use crate::activity::{Activity, Leg, Plan, PlanComponent};
-use crate::core::Population;
+use crate::core::{Household, Households, Population};
+use crate::error::Result;
 use crate::location::{Location, Point};
 use crate::variables::{END_OF_DAY, START_OF_DAY};
 use geo::{Contains, Intersects, MultiPolygon};
@@ -251,6 +252,16 @@ pub fn link_plan(plan: &mut Plan) {
             }
         }
     }
+}
+
+/// Link the plan components of every agent, however the households are held.
+pub fn link_households<P: Households + ?Sized>(population: &mut P) -> Result<()> {
+    population.each_mut(&mut |_: usize, household: &mut Household| -> Result<()> {
+        for person in household.people.values_mut() {
+            link_plan(&mut person.plan);
+        }
+        Ok(())
+    })
 }
 
 /// Link the plan components of every agent in the population.

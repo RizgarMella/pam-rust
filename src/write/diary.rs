@@ -1,6 +1,6 @@
 //! Tabular (csv) population writer.
 use crate::activity::{Activity, Leg, PlanComponent};
-use crate::core::{Household, Person, Population};
+use crate::core::{Household, Households, Person, Population};
 use crate::error::Result;
 use crate::geoformats::{GeoFormat, write_geo};
 use crate::geom::{GeoJsonWriter, RowGeometry};
@@ -22,8 +22,8 @@ fn id_cell(typed: Option<&Value>, id: &str) -> Cell {
 /// `activities.csv`. Where point locations are available and `geojson` is
 /// true, matching `.geojson` files are written too. `crs` is the population
 /// coordinate system; if given, geometries are reprojected to `to_crs`.
-pub fn to_csv(
-    population: &Population,
+pub fn to_csv<P: Households + ?Sized>(
+    population: &P,
     dir: &str,
     crs: Option<&str>,
     to_crs: Option<&str>,
@@ -108,8 +108,11 @@ enum Which {
 const TABLES: [(&str, &str); 4] = [("households", "hid"), ("people", "pid"), ("legs", ""), ("activities", "")];
 
 /// Every row of the four tables, a household at a time: the table, the row and its geometry.
-fn rows(population: &Population, mut row: impl FnMut(Which, Record, Option<RowGeometry>) -> Result<()>) -> Result<()> {
-    for hh in population.households.values() {
+fn rows<P: Households + ?Sized>(
+    population: &P,
+    mut row: impl FnMut(Which, Record, Option<RowGeometry>) -> Result<()>,
+) -> Result<()> {
+    population.each(&mut |_: usize, hh: &Household| -> Result<()> {
         let location = hh.location();
         let hid_cell = id_cell(hh.hid_attribute.as_ref(), &hh.hid);
         row(
@@ -143,8 +146,8 @@ fn rows(population: &Population, mut row: impl FnMut(Which, Record, Option<RowGe
                 }
             }
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// What one table will hold, found by looking through its rows before any is written: its
@@ -288,8 +291,8 @@ impl Sink {
 /// population: the population is gone through once to find the columns of
 /// each table and what they hold, and once more to write the rows. GeoPackage
 /// and GeoParquet files are written from whole tables, which are built first.
-pub fn to_csv_with_format(
-    population: &Population,
+pub fn to_csv_with_format<P: Households + ?Sized>(
+    population: &P,
     dir: &str,
     crs: Option<&str>,
     to_crs: Option<&str>,
@@ -302,8 +305,8 @@ pub fn to_csv_with_format(
 }
 
 /// The tables written as the population is gone through; see [`to_csv_with_format`].
-fn a_row_at_a_time(
-    population: &Population,
+fn a_row_at_a_time<P: Households + ?Sized>(
+    population: &P,
     dir: &str,
     crs: Option<&str>,
     to_crs: Option<&str>,
@@ -334,8 +337,8 @@ fn a_row_at_a_time(
 
 /// The tables built whole and then written: for the formats that are written from a
 /// whole table, and what [`a_row_at_a_time`] is checked against.
-fn from_whole_tables(
-    population: &Population,
+fn from_whole_tables<P: Households + ?Sized>(
+    population: &P,
     dir: &str,
     crs: Option<&str>,
     to_crs: Option<&str>,
@@ -404,6 +407,7 @@ pub fn write_population_csvs_with_format(
     for (idx, population) in populations.iter_mut().enumerate() {
         let name = population.name.get_or_insert_with(|| idx.to_string()).clone();
         summary.push(vec![Cell::Int(idx as i64), Cell::Str(name.clone())]);
+        let population: &Population = population;
         to_csv_with_format(population, &Path::new(dir).join(&name).to_string_lossy(), crs, to_crs, geospatial_format)?;
     }
     summary.to_csv(Path::new(dir).join("populations.csv"), None)
@@ -412,6 +416,7 @@ pub fn write_population_csvs_with_format(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::Columns;
     use crate::read::{DiaryOptions, ReadMatsimOptions, load_travel_diary_from_paths, read_matsim};
 
     fn scratch(name: &str) -> String {
@@ -469,6 +474,38 @@ mod tests {
         }
         // the located plans have a geometry in every table: eight files each time
         assert!(compared >= 3 * 8 + 6 * 4, "{compared}");
+    }
+
+    /// Households held as columns write the files they write held as objects, byte for byte.
+    #[test]
+    fn columns_write_the_same_files() {
+        let root = env!("CARGO_MANIFEST_DIR");
+        let data = |name: &str| format!("{root}/tests/data/{name}");
+        let located = format!("{root}/tests/reference/located_plans.xml");
+        let populations = [
+            read_matsim(&located, &ReadMatsimOptions::default()).unwrap(),
+            load_travel_diary_from_paths(
+                &data("trips.csv"),
+                Some(&data("persons.csv")),
+                Some(&data("hhs.csv")),
+                &DiaryOptions::default(),
+            )
+            .unwrap(),
+        ];
+        for (i, population) in populations.iter().enumerate() {
+            let columns = Columns::from_population(population.clone()).unwrap();
+            let (objects, held) = (scratch(&format!("as-objects-{i}")), scratch(&format!("as-columns-{i}")));
+            to_csv(population, &objects, Some("EPSG:27700"), Some("EPSG:4326"), true).unwrap();
+            to_csv(&columns, &held, Some("EPSG:27700"), Some("EPSG:4326"), true).unwrap();
+            let names = files(&objects);
+            assert_eq!(names, files(&held));
+            assert!(names.len() >= 4, "{names:?}");
+            for name in &names {
+                let a = std::fs::read(format!("{objects}/{name}")).unwrap();
+                let b = std::fs::read(format!("{held}/{name}")).unwrap();
+                assert!(a == b, "{name} differs");
+            }
+        }
     }
 
     /// A population with nobody in it still writes its four files.

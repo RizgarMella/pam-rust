@@ -6,8 +6,10 @@
 //! school a pupil goes to, which modes count as one) is written there, on
 //! arrays, and this crate needs no method for it.
 //!
-//! A row is a position in population order: households as they are held,
+//! A row is a position in population order: households in their order,
 //! their people in order, and each person's activities, or legs, in order.
+//! The households are held as objects or as columns (`pam::core::Households`):
+//! the tables are the same either way.
 //! Columns are read for a range of rows, so that a large population can be
 //! worked through a part at a time, and written for a range or for chosen
 //! rows.
@@ -22,9 +24,12 @@
 //!
 //! Text (a zone, an activity type, a mode) is always codes, so a column of
 //! three million zone names is twelve megabytes and a short list.
+use crate::err;
 use crate::model::{float_bytes, invalid};
+use pam::core::{Household, Households};
+use pam::error::PamError;
 use pam::value::Value;
-use pam::{Location, Point, Population};
+use pam::{Location, Point};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
 use std::collections::HashMap;
@@ -188,12 +193,14 @@ fn area(location: &Location) -> Option<&str> {
 }
 
 /// The number of rows of each table.
-pub fn sizes(population: &Population) -> (usize, usize, usize) {
+pub fn sizes(population: &dyn Households) -> (usize, usize, usize) {
     let (mut people, mut activities, mut legs) = (0, 0, 0);
-    for (_, _, person) in population.people() {
-        people += 1;
-        activities += person.activities().count();
-        legs += person.legs().count();
+    for position in 0..population.count() {
+        if let Some(shape) = population.shape(position) {
+            people += shape.0;
+            activities += shape.1;
+            legs += shape.2;
+        }
     }
     (people, activities, legs)
 }
@@ -201,7 +208,7 @@ pub fn sizes(population: &Population) -> (usize, usize, usize) {
 /// Columns of a table for the rows from `start` up to `stop`.
 pub fn read(
     py: Python<'_>,
-    population: &Population,
+    population: &dyn Households,
     table: &str,
     names: Vec<String>,
     start: usize,
@@ -215,15 +222,29 @@ pub fn read(
     let stop = stop.unwrap_or(usize::MAX);
     let wanted = |row: usize| row >= start && row < stop;
     let (mut person_row, mut activity_row, mut leg_row) = (0usize, 0usize, 0usize);
-    'all: for (household_row, household) in population.households.values().enumerate() {
+    for household_row in 0..population.count() {
+        let Some((n_people, n_activities, n_legs)) = population.shape(household_row) else { break };
+        // a household with no row among those wanted is passed over without being looked at
+        let (first_row, rows) = match table {
+            "people" => (person_row, n_people),
+            "activities" => (activity_row, n_activities),
+            _ => (leg_row, n_legs),
+        };
+        if first_row >= stop {
+            break;
+        }
+        if first_row + rows <= start {
+            person_row += n_people;
+            activity_row += n_activities;
+            leg_row += n_legs;
+            continue;
+        }
+        let Some(household) = population.at(household_row) else { break };
         for (pid, person) in &household.people {
             let n_activities = person.activities().count();
             let n_legs = person.legs().count();
             match table {
                 "people" => {
-                    if person_row >= stop {
-                        break 'all;
-                    }
                     if wanted(person_row) {
                         let home = person.home();
                         for (name, column) in columns.iter_mut() {
@@ -249,9 +270,6 @@ pub fn read(
                     }
                 }
                 "activities" => {
-                    if activity_row >= stop {
-                        break 'all;
-                    }
                     for (position, a) in person.activities().enumerate() {
                         if !wanted(activity_row + position) {
                             continue;
@@ -271,9 +289,6 @@ pub fn read(
                     }
                 }
                 _ => {
-                    if leg_row >= stop {
-                        break 'all;
-                    }
                     for (position, l) in person.legs().enumerate() {
                         if !wanted(leg_row + position) {
                             continue;
@@ -395,7 +410,7 @@ fn coordinate(location: &mut Location, x: Option<f64>, y: Option<f64>) {
 /// Write columns of a table. `rows` are the rows the values are for; without it they are for
 /// the rows from `start` on. Returns the number of rows written.
 pub fn write(
-    population: &mut Population,
+    population: &mut dyn Households,
     table: &str,
     values: &Bound<'_, PyDict>,
     rows: Option<&[u8]>,
@@ -442,19 +457,75 @@ pub fn write(
             None => (row >= start && row - start < n).then_some(row.wrapping_sub(start)),
         }
     };
-    let (mut row, mut written) = (0usize, 0usize);
-    for person in population.people_mut() {
+    // the rows the values are for lie from `low` up to `high`: a household with no row there is not looked at
+    let (low, high) = match &chosen {
+        Some(chosen) => {
+            let low = chosen.keys().copied().min().unwrap_or(0);
+            (low, chosen.keys().copied().max().map_or(0, |row| row.saturating_add(1)))
+        }
+        None => (start, start.saturating_add(n)),
+    };
+    let (mut person_row, mut activity_row, mut leg_row) = (0usize, 0usize, 0usize);
+    let mut written = 0usize;
+    for position in 0..population.count() {
+        let Some((n_people, n_activities, n_legs)) = population.shape(position) else { break };
+        let (first_row, rows) = match table {
+            "people" => (person_row, n_people),
+            "activities" => (activity_row, n_activities),
+            _ => (leg_row, n_legs),
+        };
+        if first_row >= high {
+            break;
+        }
+        if first_row + rows > low {
+            // what goes wrong in the writing is kept, to be raised as it is
+            let mut failed: Option<PyErr> = None;
+            let mut change = |household: &mut Household| -> pam::Result<()> {
+                match write_household(household, table, &columns, &at, first_row) {
+                    Ok(count) => written += count,
+                    Err(e) => {
+                        failed = Some(e);
+                        return Err(PamError::InvalidValue("a column could not be written".into()));
+                    }
+                }
+                Ok(())
+            };
+            let changed = population.change(position, &mut change);
+            if let Some(e) = failed {
+                return Err(e);
+            }
+            changed.map_err(err)?;
+        }
+        person_row += n_people;
+        activity_row += n_activities;
+        leg_row += n_legs;
+    }
+    Ok(written)
+}
+
+/// Write the values for the rows of one household, whose first row of the table is `row`,
+/// and return how many were written. `to_write` are the columns of values, and `at` gives
+/// where among the values a row's are.
+fn write_household(
+    household: &mut Household,
+    table: &str,
+    to_write: &[(String, Writing)],
+    at: &dyn Fn(usize) -> Option<usize>,
+    mut row: usize,
+) -> PyResult<usize> {
+    let mut written = 0usize;
+    for person in household.people.values_mut() {
         match table {
             "people" => {
                 if let Some(i) = at(row) {
                     written += 1;
-                    for (name, column) in &columns {
+                    for (name, column) in to_write {
                         match name.as_str() {
                             "home_zone" => person.home_location.area = zone(column.text(i, name)?),
                             "home_x" => {
-                                first(&mut person.home_location, &columns, i, column.float(i, name)?, "home_y")?
+                                first(&mut person.home_location, to_write, i, column.float(i, name)?, "home_y")?
                             }
-                            "home_y" => second(&mut person.home_location, &columns, column.float(i, name)?, "home_x"),
+                            "home_y" => second(&mut person.home_location, to_write, column.float(i, name)?, "home_x"),
                             attribute => {
                                 let key = &attribute[ATTRIBUTE.len()..];
                                 let value = match column {
@@ -476,12 +547,12 @@ pub fn write(
                 for a in person.activities_mut() {
                     if let Some(i) = at(row) {
                         written += 1;
-                        for (name, column) in &columns {
+                        for (name, column) in to_write {
                             match name.as_str() {
                                 "type" => a.act = zone(column.text(i, name)?),
                                 "zone" => a.location.area = zone(column.text(i, name)?),
-                                "x" => first(&mut a.location, &columns, i, column.float(i, name)?, "y")?,
-                                _ => second(&mut a.location, &columns, column.float(i, name)?, "x"),
+                                "x" => first(&mut a.location, to_write, i, column.float(i, name)?, "y")?,
+                                _ => second(&mut a.location, to_write, column.float(i, name)?, "x"),
                             }
                         }
                     }
@@ -492,18 +563,18 @@ pub fn write(
                 for l in person.legs_mut() {
                     if let Some(i) = at(row) {
                         written += 1;
-                        for (name, column) in &columns {
+                        for (name, column) in to_write {
                             match name.as_str() {
                                 "mode" => l.mode = zone(column.text(i, name)?),
                                 "purpose" => l.purp = zone(column.text(i, name)?),
                                 "from_zone" => l.start_location.area = zone(column.text(i, name)?),
                                 "to_zone" => l.end_location.area = zone(column.text(i, name)?),
                                 "from_x" => {
-                                    first(&mut l.start_location, &columns, i, column.float(i, name)?, "from_y")?
+                                    first(&mut l.start_location, to_write, i, column.float(i, name)?, "from_y")?
                                 }
-                                "from_y" => second(&mut l.start_location, &columns, column.float(i, name)?, "from_x"),
-                                "to_x" => first(&mut l.end_location, &columns, i, column.float(i, name)?, "to_y")?,
-                                _ => second(&mut l.end_location, &columns, column.float(i, name)?, "to_x"),
+                                "from_y" => second(&mut l.start_location, to_write, column.float(i, name)?, "from_x"),
+                                "to_x" => first(&mut l.end_location, to_write, i, column.float(i, name)?, "to_y")?,
+                                _ => second(&mut l.end_location, to_write, column.float(i, name)?, "to_x"),
                             }
                         }
                     }

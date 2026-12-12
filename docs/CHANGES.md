@@ -522,6 +522,62 @@ copied from another table, say) is typed from the rows of the part, so a
 part with gaps in whole numbers holds decimals where a part without holds
 whole numbers.
 
+### A population held as columns
+
+A `Population` holds an object for each household, each person and each
+activity and leg of their day. Its own account of what it holds
+(`Population::held`) is 2,757 bytes a person for a travel diary of 565,000
+people, and the process holds about twice that: the allocator adds to each
+of the millions of small pieces, and leaves room between them that cannot
+be given back.
+
+`core::Columns` holds the same households as columns of values, a row for
+each household, person, activity and leg. A column takes little because of
+what a population is like:
+
+- a zone, an activity type, a mode, a weight or an attribute has few
+  different values, so each is held once and a row holds its position among
+  them, in one byte up to 256 values and two up to 65,536;
+- a column whose rows all hold the same value holds only that value;
+- a time of day is held in whole seconds while every time is one;
+- a leg starts and ends where the activities either side of it are, so its
+  ends are held only where they are not those;
+- points are held only once one has been given.
+
+Nothing is lost. A household asked for is made from the columns as the
+object it was given as, equal in everything it holds, and a household that
+is changed is written back over its rows. What the columns have no place
+for (vehicles, plans that were not selected, a route or attributes on a
+leg, a day that is not activities and legs in turn, a map as an attribute's
+value) is kept as the object it is, in its place in the order.
+
+`core::Households` is what `Population` and `Columns` have in common:
+households in an order, gone through or changed one at a time. The choice
+model, the linking of plans, the drawing of points, the summary, the table
+writer and the Python tables of columns are written on it, so each works on
+either and does the same thing: the same code runs on the same objects, a
+household at a time. A choice task now carries the position of its
+household (`ChoiceIdx::household`) so that a model finds it without a map
+from ids. Anything else that needs a `Population` gets one from
+`Columns::to_population`.
+
+From Python, `Population.from_tables(..., columns=True)` builds a
+population held as columns, `add_tables` adds to it, `hold_as("columns")`
+or `hold_as("objects")` changes how one is held, and `form` and `held()`
+say how it is held and in how many bytes. Every other method is unchanged.
+
+What it costs is time: a household worked on is made into objects and
+written back, so a pass over every household takes longer than a pass over
+objects that are already there.
+
+Checked by tests that, for plans with points, plans with routes and
+vehicles, and a travel diary: a population read back from columns is the
+one given, in everything it holds; a change made a household at a time
+gives what it gives on the objects; the tables written are the same files
+byte for byte; and, from Python, every column, the choices of a choice
+model, the summary and the files written are the same for a population
+held either way.
+
 ## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a

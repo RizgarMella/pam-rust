@@ -317,6 +317,98 @@ def test_choice_model_on_a_population_from_tables():
     assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
     assert modes[0] == "car" and modes[2] == "car"
 
+def test_population_held_as_columns():
+    from array import array
+    people = {"pid": [1, 2], "hid": [1, 2], "age": [30, None], "region": ["North West", "London"]}
+    objects = pam.Population.from_tables(diary(), people=people)
+    columns = pam.Population.from_tables(diary(), people=people, columns=True)
+    assert (objects.form, columns.form) == ("objects", "columns")
+    assert len(columns) == len(objects) == 2 and columns.num_people == 2
+    assert columns.sizes() == objects.sizes() == (2, 6, 4) and columns.stats() == objects.stats()
+    held = columns.held()
+    assert held["form"] == "columns" and held["kept_as_objects"] == 0 and objects.held()["kept_as_objects"] == 2
+    assert held["total"] == sum(held[k] for k in ("households", "people", "attributes", "plans", "text")) > 0
+
+    def same(a, b):
+        """Two populations are the same in every column, in their summary and in their households."""
+        for table, names in (("people", ["household", "pid", "hid", "home_zone", "home_x", "attribute:age",
+                                         "attribute:region", "attribute:score", "first_activity", "legs"]),
+                             ("activities", ["person", "position", "type", "zone", "x", "y", "start", "end"]),
+                             ("legs", ["person", "mode", "purpose", "from_zone", "to_zone", "to_x", "start", "end"])):
+            for name in names:
+                assert column(a, table, name) == column(b, table, name), (table, name)
+                assert column(a, table, name, 1, 3) == column(b, table, name, 1, 3), (table, name)
+        assert a.summary() == b.summary() and a.households() == b.households() and a.sizes() == b.sizes()
+
+    same(objects, columns)
+    for population in (objects, columns):                      # changed in the same way, they stay the same
+        zones = (array("i", [1, 0, 1, 0, 0, -1]).tobytes(), ["a", "b"])
+        points = {"x": doubles([1, 2, 3, 4, 5, 6]), "y": doubles([0] * 6)}
+        assert population.set_columns("activities", {"zone": zones, **points}) == 6
+        assert population.set_columns("activities", {"y": doubles([9, 8])}, start=4) == 2
+        assert population.set_columns("people", {"attribute:score": doubles([0.5, 1.5])}) == 2
+        chosen = array("q", [3, 0]).tobytes()
+        assert population.set_columns("legs", {"mode": (array("i", [0, 1]).tobytes(), ["walk", "boat"])}, rows=chosen) == 2
+    same(objects, columns)
+    assert column(columns, "legs", "mode") == ["boat", "car", "bus", "walk"]
+    assert column(columns, "activities", "y") == [0.0, 0.0, 0.0, 0.0, 9.0, 8.0]
+
+    od = pam.OD(["time"], ["a", "b"], ["a", "b"], ["car", "bus"])
+    for mode, minutes in (("car", [5, 20, 20, 5]), ("bus", [9, 30, 30, 9])):
+        od.set_matrix("time", mode, doubles(minutes))
+    chosen = []
+    for population in (objects, columns):                      # a choice model chooses the same for both
+        model = pam.ChoiceMNL(population, od)
+        model.configure("-0.1 * od.time(from: person.home.area)", 'activity.type == "work"')
+        model.set_seed(3)
+        model.set_batching(1, 2)
+        chosen.append((model.selections(population), model.expected_totals(population)))
+        model.apply(population)
+    assert chosen[0] == chosen[1]
+    same(objects, columns)
+    assert columns.held()["kept_as_objects"] == 0              # nothing done needed a household kept as an object
+
+    with tempfile.TemporaryDirectory() as folder:              # and they write the same files
+        for name, population in (("objects", objects), ("columns", columns)):
+            population.write_tables(os.path.join(folder, name), geojson=False)
+            population.write(os.path.join(folder, name + ".xml"))
+        names = sorted(os.listdir(os.path.join(folder, "objects")))
+        assert names == sorted(os.listdir(os.path.join(folder, "columns"))) and len(names) == 4
+        for name in names + ["../objects.xml"]:
+            with open(os.path.join(folder, "objects", name), "rb") as a:
+                with open(os.path.join(folder, "columns", name.replace("objects", "columns")), "rb") as b:
+                    assert a.read() == b.read(), name
+
+    def rows(table, hid):
+        keep = [i for i, h in enumerate(table["hid"]) if h == hid]
+        return {name: [values[i] for i in keep] for name, values in table.items()}
+
+    built = pam.Population.from_tables(rows(diary(), 1), people=rows(people, 1), columns=True)
+    assert built.add_tables(rows(diary(), 2), people=rows(people, 2)) == 1 and built.form == "columns"
+    whole = pam.Population.from_tables(diary(), people=people)
+    for table, name in (("people", "attribute:region"), ("activities", "zone"), ("legs", "mode")):
+        assert column(built, table, name) == column(whole, table, name)
+    try:
+        built.add_tables(rows(diary(), 2))                     # a household that is already there
+        raise AssertionError("a household was added twice")
+    except ValueError:
+        pass
+
+    columns.hold_as("objects")                                 # from one way of holding to the other, and back
+    assert columns.form == "objects"
+    same(objects, columns)
+    objects.hold_as("columns")
+    columns.hold_as("columns")
+    assert objects.form == columns.form == "columns" and objects.held()["kept_as_objects"] == 0
+    same(objects, columns)
+    assert objects.sample(1.0, seed=1).form == "objects"       # what works on objects is given objects
+    try:
+        columns.hold_as("rows")
+        raise AssertionError("an unknown way of holding was accepted")
+    except ValueError:
+        pass
+
+
 if __name__ == "__main__":
     for name, test in sorted(globals().items()):
         if name.startswith("test_"):

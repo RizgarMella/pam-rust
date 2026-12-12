@@ -363,7 +363,7 @@ impl ChoiceMNL {
             zone_names
         };
         let zones = Zones::new(zone_names, columns).map_err(err)?;
-        let inner = PamChoiceMNL::new(&mut population.inner, od.inner.clone(), &zones).map_err(err)?;
+        let inner = PamChoiceMNL::new(population.inner.households_mut(), od.inner.clone(), &zones).map_err(err)?;
         Ok(ChoiceMNL { inner })
     }
     /// The utility and the scope, as formulas (`pam_rust.formula` rewrites a Python expression).
@@ -416,7 +416,7 @@ impl ChoiceMNL {
             other => return Err(invalid(format!("apply_mode_to is chain or previous_leg, not {other}"))),
         };
         let model = &mut self.inner;
-        let inner = &mut population.inner;
+        let inner = population.inner.households_mut();
         py.detach(|| model.apply(inner, apply_location, apply_mode, once_per_agent, to)).map_err(err)
     }
     /// The choice made for each activity in scope, in population order: the positions of
@@ -431,7 +431,7 @@ impl ChoiceMNL {
         let modes: HashMap<String, u32> =
             self.inner.od.labels.mode.iter().enumerate().map(|(i, m)| (m.clone(), i as u32)).collect();
         let model = &mut self.inner;
-        let inner = &population.inner;
+        let inner = population.inner.households();
         let (d, m) = py
             .detach(|| {
                 let set = model.selections(inner)?;
@@ -446,7 +446,7 @@ impl ChoiceMNL {
     /// floats, destinations by modes, as bytes.
     fn expected_totals(&mut self, py: Python<'_>, population: PyRef<'_, Population>) -> PyResult<Py<PyBytes>> {
         let model = &mut self.inner;
-        let inner = &population.inner;
+        let inner = population.inner.households();
         let totals = py.detach(|| model.selections(inner).map(|s| s.expected_choice_totals())).map_err(err)?;
         Ok(float_bytes(py, &totals))
     }
@@ -454,7 +454,7 @@ impl ChoiceMNL {
     /// activities, and 64 bit floats (activities by destinations by modes) as bytes. All of
     /// it is held at once, so this is for looking at small cases.
     fn utilities(&self, py: Python<'_>, population: PyRef<'_, Population>) -> PyResult<(usize, Py<PyBytes>)> {
-        let set = self.inner.get_choice_set(&population.inner).map_err(err)?;
+        let set = self.inner.get_choice_set(population.inner.households()).map_err(err)?;
         let flat: Vec<f64> = set.u_choices.iter().flatten().copied().collect();
         Ok((set.u_choices.len(), float_bytes(py, &flat)))
     }

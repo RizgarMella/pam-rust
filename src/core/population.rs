@@ -10,6 +10,7 @@ use crate::value::{Num, Value};
 use crate::variables::LONG_TERM_ACTIVITIES;
 use crate::vehicles::{Vehicle, VehicleManager, VehicleType};
 use indexmap::IndexMap;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 /// The bytes a population holds, by what holds them ([`Population::held`]). An account
@@ -77,49 +78,13 @@ impl Population {
     }
     /// The bytes the population holds, by what holds them.
     pub fn held(&self) -> Held {
-        use std::mem::size_of;
-        // a map keeps, for each place it has room for, the entry, its hash and its position
-        let entry = |bytes: usize| bytes + 2 * size_of::<usize>();
-        let text_of = |id: &Option<Value>| id.as_ref().map_or(0, Value::stored_bytes);
-        let plan = |plan: &Plan| {
-            let legs: usize = plan
-                .day
-                .iter()
-                .map(|component| match component {
-                    PlanComponent::Leg(leg) => {
-                        let route = match &leg.route.xml {
-                            Some(xml) => size_of::<crate::activity::RouteXml>() + xml.attributes.stored_bytes(),
-                            None => 0,
-                        };
-                        leg.attributes.stored_bytes() + route
-                    }
-                    PlanComponent::Activity(_) => 0,
-                })
-                .sum();
-            plan.day.capacity() * size_of::<PlanComponent>() + legs
-        };
-        let (mut people, mut attributes, mut plans, mut text) = (0, 0, 0, 0);
+        let households = self.households.capacity() * entry(std::mem::size_of::<(String, Household)>());
+        let mut held = Held { households, ..Default::default() };
         for (key, household) in &self.households {
-            text += key.capacity() + household.hid.capacity() + text_of(&household.hid_attribute);
-            let values = household.attributes.stored_bytes();
-            let texts: usize = household.attributes.iter().map(|(_, value)| value.stored_bytes()).sum();
-            attributes += values - texts;
-            text += texts;
-            people += household.people.capacity() * entry(size_of::<(String, Person)>());
-            for (key, person) in &household.people {
-                text += key.capacity() + person.pid.capacity() + text_of(&person.pid_attribute);
-                let values = person.attributes.stored_bytes();
-                let texts: usize = person.attributes.iter().map(|(_, value)| value.stored_bytes()).sum();
-                attributes += values - texts;
-                text += texts;
-                people += person.vehicles.capacity() * entry(size_of::<(String, Vehicle)>());
-                plans += plan(&person.plan);
-                plans += person.plans_non_selected.capacity() * size_of::<Plan>();
-                plans += person.plans_non_selected.iter().map(&plan).sum::<usize>();
-            }
+            held.text += key.capacity();
+            held_in(household, &mut held);
         }
-        let households = self.households.capacity() * entry(size_of::<(String, Household)>());
-        Held { households, people, attributes, plans, text }
+        held
     }
     /// Add a person directly, in a new single person household of the same id.
     pub fn add_person(&mut self, person: Person) {
@@ -555,63 +520,158 @@ impl Population {
         location_override: bool,
         complex: bool,
     ) -> Result<()> {
-        let long_term: Vec<&str> = long_term_activities.map(|l| l.to_vec()).unwrap_or(LONG_TERM_ACTIVITIES.to_vec());
-        let none = SampleContext::default();
-        for household in self.households.values_mut() {
-            let hh_area = household.location().area;
-            let home_loc = Location {
-                area: hh_area,
-                loc: sampler.sample(hh_area.map(|a| a.as_str()).unwrap_or(""), "home", &none)?,
-                link: None,
-            };
-            let mut unique: IndexMap<(Option<Sym>, String), Location> = IndexMap::new();
-            unique.insert((hh_area, "home".to_string()), home_loc);
+        sample_locations(self, sampler, long_term_activities, joint_trips_prefix, location_override, complex)
+    }
+}
 
-            for person in household.people.values_mut() {
-                let mut mode: Option<Sym> = None;
-                let mut previous_duration: Option<Delta> = None;
-                let mut previous_loc: Option<Point> = None;
-                for component in person.plan.day.iter_mut() {
-                    match component {
-                        PlanComponent::Leg(leg) => {
-                            mode = leg.mode;
-                            previous_duration = Some(leg.duration());
-                        }
-                        PlanComponent::Activity(act) => {
-                            let name = act.act_str().to_string();
-                            let target_act = name.strip_prefix(joint_trips_prefix).unwrap_or(&name).to_string();
-                            let key = (act.location.area, target_act.clone());
-                            if let Some(location) = unique.get(&key) {
-                                act.location = location.clone();
-                            } else if location_override || act.location.loc.is_none() {
-                                let ctx = if complex {
-                                    SampleContext { mode: mode.map(|m| m.as_str()), previous_duration, previous_loc }
-                                } else {
-                                    SampleContext::default()
-                                };
-                                let location = Location {
-                                    area: act.location.area,
-                                    loc: sampler.sample(
-                                        act.location.area.map(|a| a.as_str()).unwrap_or(""),
-                                        &target_act,
-                                        &ctx,
-                                    )?,
-                                    link: None,
-                                };
-                                if long_term.contains(&target_act.as_str()) {
-                                    unique.insert(key, location.clone());
-                                }
-                                act.location = location;
-                            }
-                            previous_loc = act.location.loc;
-                        }
-                    }
-                }
-                person.plan.autocomplete_matsim();
-            }
+impl Households for Population {
+    fn count(&self) -> usize {
+        self.households.len()
+    }
+    fn id(&self, position: usize) -> Option<&str> {
+        self.households.get_index(position).map(|(_, household)| household.hid.as_str())
+    }
+    fn shape(&self, position: usize) -> Option<(usize, usize, usize)> {
+        self.households.get_index(position).map(|(_, household)| shape_of(household))
+    }
+    fn at(&self, position: usize) -> Option<Cow<'_, Household>> {
+        self.households.get_index(position).map(|(_, household)| Cow::Borrowed(household))
+    }
+    fn find(&self, hid: &str) -> Option<usize> {
+        self.households.get_index_of(hid)
+    }
+    fn each(&self, f: &mut dyn FnMut(usize, &Household) -> Result<()>) -> Result<()> {
+        for (position, household) in self.households.values().enumerate() {
+            f(position, household)?;
         }
         Ok(())
     }
+    fn change(&mut self, position: usize, f: &mut dyn FnMut(&mut Household) -> Result<()>) -> Result<()> {
+        match self.households.get_index_mut(position) {
+            Some((_, household)) => f(household),
+            None => Err(PamError::OutOfRange(format!("there is no household at position {position}"))),
+        }
+    }
+    fn each_mut(&mut self, f: &mut dyn FnMut(usize, &mut Household) -> Result<()>) -> Result<()> {
+        for (position, household) in self.households.values_mut().enumerate() {
+            f(position, household)?;
+        }
+        Ok(())
+    }
+}
+
+/// The bytes a map keeps for each place it has room for: the entry, its hash and its position.
+fn entry(bytes: usize) -> usize {
+    bytes + 2 * std::mem::size_of::<usize>()
+}
+
+/// Add to an account the bytes a household holds, apart from its own place in a population.
+pub(super) fn held_in(household: &Household, held: &mut Held) {
+    use std::mem::size_of;
+    let text_of = |id: &Option<Value>| id.as_ref().map_or(0, Value::stored_bytes);
+    let plan = |plan: &Plan| {
+        let legs: usize = plan
+            .day
+            .iter()
+            .map(|component| match component {
+                PlanComponent::Leg(leg) => {
+                    let route = match &leg.route.xml {
+                        Some(xml) => size_of::<crate::activity::RouteXml>() + xml.attributes.stored_bytes(),
+                        None => 0,
+                    };
+                    leg.attributes.stored_bytes() + route
+                }
+                PlanComponent::Activity(_) => 0,
+            })
+            .sum();
+        plan.day.capacity() * size_of::<PlanComponent>() + legs
+    };
+    held.text += household.hid.capacity() + text_of(&household.hid_attribute);
+    let values = household.attributes.stored_bytes();
+    let texts: usize = household.attributes.iter().map(|(_, value)| value.stored_bytes()).sum();
+    held.attributes += values - texts;
+    held.text += texts;
+    held.people += household.people.capacity() * entry(size_of::<(String, Person)>());
+    for (key, person) in &household.people {
+        held.text += key.capacity() + person.pid.capacity() + text_of(&person.pid_attribute);
+        let values = person.attributes.stored_bytes();
+        let texts: usize = person.attributes.iter().map(|(_, value)| value.stored_bytes()).sum();
+        held.attributes += values - texts;
+        held.text += texts;
+        held.people += person.vehicles.capacity() * entry(size_of::<(String, Vehicle)>());
+        held.plans += plan(&person.plan);
+        held.plans += person.plans_non_selected.capacity() * size_of::<Plan>();
+        held.plans += person.plans_non_selected.iter().map(&plan).sum::<usize>();
+    }
+}
+
+/// Sample point locations for all activities of households however they are held: what
+/// [`Population::sample_locs`] does, and with `complex` what
+/// [`Population::sample_locs_complex`] does.
+pub fn sample_locations<P: Households + ?Sized>(
+    population: &mut P,
+    sampler: &mut dyn LocationSampler,
+    long_term_activities: Option<&[&str]>,
+    joint_trips_prefix: &str,
+    location_override: bool,
+    complex: bool,
+) -> Result<()> {
+    let long_term: Vec<&str> = long_term_activities.map(|l| l.to_vec()).unwrap_or(LONG_TERM_ACTIVITIES.to_vec());
+    let none = SampleContext::default();
+    population.each_mut(&mut |_: usize, household: &mut Household| -> Result<()> {
+        let hh_area = household.location().area;
+        let home_loc = Location {
+            area: hh_area,
+            loc: sampler.sample(hh_area.map(|a| a.as_str()).unwrap_or(""), "home", &none)?,
+            link: None,
+        };
+        let mut unique: IndexMap<(Option<Sym>, String), Location> = IndexMap::new();
+        unique.insert((hh_area, "home".to_string()), home_loc);
+
+        for person in household.people.values_mut() {
+            let mut mode: Option<Sym> = None;
+            let mut previous_duration: Option<Delta> = None;
+            let mut previous_loc: Option<Point> = None;
+            for component in person.plan.day.iter_mut() {
+                match component {
+                    PlanComponent::Leg(leg) => {
+                        mode = leg.mode;
+                        previous_duration = Some(leg.duration());
+                    }
+                    PlanComponent::Activity(act) => {
+                        let name = act.act_str().to_string();
+                        let target_act = name.strip_prefix(joint_trips_prefix).unwrap_or(&name).to_string();
+                        let key = (act.location.area, target_act.clone());
+                        if let Some(location) = unique.get(&key) {
+                            act.location = location.clone();
+                        } else if location_override || act.location.loc.is_none() {
+                            let ctx = if complex {
+                                SampleContext { mode: mode.map(|m| m.as_str()), previous_duration, previous_loc }
+                            } else {
+                                SampleContext::default()
+                            };
+                            let location = Location {
+                                area: act.location.area,
+                                loc: sampler.sample(
+                                    act.location.area.map(|a| a.as_str()).unwrap_or(""),
+                                    &target_act,
+                                    &ctx,
+                                )?,
+                                link: None,
+                            };
+                            if long_term.contains(&target_act.as_str()) {
+                                unique.insert(key, location.clone());
+                            }
+                            act.location = location;
+                        }
+                        previous_loc = act.location.loc;
+                    }
+                }
+            }
+            person.plan.autocomplete_matsim();
+        }
+        Ok(())
+    })
 }
 
 /// Populations are equal if their households are equal (ids ignored).

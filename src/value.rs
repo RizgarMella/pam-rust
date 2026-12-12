@@ -156,6 +156,14 @@ impl Attributes {
         let values: usize = self.items.iter().map(|(_, value)| value.stored_bytes()).sum();
         self.items.capacity() * std::mem::size_of::<(Sym, Value)>() + values
     }
+    /// The names and values, in order.
+    pub(crate) fn items(&self) -> &[(Sym, Value)] {
+        &self.items
+    }
+    /// Attributes from names and values in order, no name coming twice.
+    pub(crate) fn from_items(items: Vec<(Sym, Value)>) -> Attributes {
+        Attributes { items }
+    }
     /// No attributes.
     pub fn new() -> Attributes {
         Attributes::default()

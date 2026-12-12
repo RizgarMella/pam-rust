@@ -7,12 +7,13 @@ use super::utils_planner::{
 };
 use super::zones::Zones;
 use crate::activity::{Activity, Plan, PlanComponent};
-use crate::core::{Household, Person, Population};
+use crate::core::{Household, Households, Person};
 use crate::error::{PamError, Result};
-use crate::operations::cropping::link_population;
+use crate::operations::cropping::link_households;
 use crate::random::Random;
 use crate::variables::LONG_TERM_ACTIVITIES;
 use indexmap::IndexMap;
+use std::borrow::Cow;
 
 const SMALL_VALUE: f64 = 1e-7;
 
@@ -34,6 +35,23 @@ pub struct ChoiceIdx {
     pub hid: String,
     /// Index among the person's activities.
     pub seq: usize,
+    /// Position of the household among the households.
+    pub household: usize,
+}
+
+/// The position of the household of a choice task: the one the task was found at, or, if
+/// the households have been moved since, wherever the household of its id now is.
+fn position_of<P: Households + ?Sized>(population: &P, idx: &ChoiceIdx) -> Result<usize> {
+    if population.id(idx.household) == Some(idx.hid.as_str()) {
+        return Ok(idx.household);
+    }
+    population.find(&idx.hid).ok_or_else(|| PamError::NotFound(idx.hid.clone()))
+}
+
+/// The household of a choice task; see [`position_of`].
+fn household_of<'a, P: Households + ?Sized>(population: &'a P, idx: &ChoiceIdx) -> Result<Cow<'a, Household>> {
+    let position = position_of(population, idx)?;
+    population.at(position).ok_or_else(|| PamError::NotFound(idx.hid.clone()))
 }
 
 /// Everything a utility or scope function can see.
@@ -277,8 +295,10 @@ pub struct ChoiceModel {
 impl ChoiceModel {
     /// Zones data is re-ordered to the destination zones of the OD data.
     /// The population's plans are linked (legs take adjacent activity locations).
-    pub fn new(population: &mut Population, od: OD, zones: &Zones) -> Result<Self> {
-        link_population(population);
+    /// The population is households however they are held: a
+    /// [`Population`](crate::core::Population) or [`Columns`](crate::core::Columns).
+    pub fn new<P: Households + ?Sized>(population: &mut P, od: OD, zones: &Zones) -> Result<Self> {
+        link_households(population)?;
         let zones = zones.loc(&od.labels.destination_zones)?;
         Ok(ChoiceModel {
             od,
@@ -410,7 +430,7 @@ impl ChoiceModel {
     }
 
     /// Construct the choice set: every activity in scope with its utilities.
-    pub fn get_choice_set(&self, population: &Population) -> Result<ChoiceSet> {
+    pub fn get_choice_set<P: Households + ?Sized>(&self, population: &P) -> Result<ChoiceSet> {
         self.check_od()?;
         let u = self.u.as_ref().ok_or_else(|| PamError::InvalidValue("Setting u has not been set yet".into()))?;
         let scope =
@@ -418,7 +438,7 @@ impl ChoiceModel {
         let choice_labels = self.labels();
         let mut idxs = Vec::new();
         let mut u_choices = Vec::new();
-        for hh in population.households.values() {
+        population.each(&mut |position: usize, hh: &Household| -> Result<()> {
             let hid = &hh.hid;
             for (pid, person) in &hh.people {
                 for (i, act) in person.activities().enumerate() {
@@ -437,16 +457,17 @@ impl ChoiceModel {
                             )));
                         }
                         u_choices.push(row);
-                        idxs.push(ChoiceIdx { pid: pid.clone(), hid: hid.clone(), seq: i });
+                        idxs.push(ChoiceIdx { pid: pid.clone(), hid: hid.clone(), seq: i, household: position });
                     }
                 }
             }
-        }
+            Ok(())
+        })?;
         Ok(ChoiceSet { idxs, u_choices, choice_labels })
     }
 
     /// Probabilities and sampled selections (calculated once, then cached).
-    pub fn selections(&mut self, population: &Population) -> Result<&SelectionSet> {
+    pub fn selections<P: Households + ?Sized>(&mut self, population: &P) -> Result<&SelectionSet> {
         if self.selections.is_none() {
             let func_p = self
                 .func_probabilities
@@ -472,9 +493,9 @@ impl ChoiceModel {
 
     /// Evaluate one batch: sampled alternative of each task and the summed
     /// probabilities. The batch's utilities and probabilities are dropped.
-    fn evaluate_batch(
+    fn evaluate_batch<P: Households + ?Sized>(
         &self,
-        population: &Population,
+        population: &P,
         idxs: &[ChoiceIdx],
         positions: &[usize],
         uniforms: &[f64],
@@ -486,7 +507,8 @@ impl ChoiceModel {
         let mut sampled = Vec::with_capacity(positions.len());
         for position in positions {
             let idx = &idxs[*position];
-            let hh = population.get(&idx.hid).ok_or_else(|| PamError::NotFound(idx.hid.clone()))?;
+            let hh = household_of(population, idx)?;
+            let hh: &Household = &hh;
             let person = hh.people.get(&idx.pid).ok_or_else(|| PamError::NotFound(idx.pid.clone()))?;
             let Some(PlanComponent::Activity(act)) = person.plan.day.get(idx.seq * 2) else {
                 return Err(PamError::OutOfRange("Choice task does not match an activity in the plan".into()));
@@ -510,7 +532,7 @@ impl ChoiceModel {
     }
 
     /// The batched calculation; see [`ChoiceModel::set_batching`].
-    fn batched_selections(&mut self, population: &Population) -> Result<SelectionSet> {
+    fn batched_selections<P: Households + ?Sized>(&mut self, population: &P) -> Result<SelectionSet> {
         let scope =
             self.scope.as_ref().ok_or_else(|| PamError::InvalidValue("Setting scope has not been set yet".into()))?;
         let batch_size = self.choice_batch_size.unwrap_or(usize::MAX);
@@ -518,7 +540,7 @@ impl ChoiceModel {
         // choice tasks in population order, and their positions by home zone
         let mut idxs = Vec::new();
         let mut groups: indexmap::IndexMap<Option<crate::Sym>, Vec<usize>> = indexmap::IndexMap::new();
-        for hh in population.households.values() {
+        population.each(&mut |position: usize, hh: &Household| -> Result<()> {
             let hid = &hh.hid;
             for (pid, person) in &hh.people {
                 for (i, act) in person.activities().enumerate() {
@@ -529,11 +551,12 @@ impl ChoiceModel {
                     };
                     if in_scope {
                         groups.entry(person.home().area).or_default().push(idxs.len());
-                        idxs.push(ChoiceIdx { pid: pid.clone(), hid: hid.clone(), seq: i });
+                        idxs.push(ChoiceIdx { pid: pid.clone(), hid: hid.clone(), seq: i, household: position });
                     }
                 }
             }
-        }
+            Ok(())
+        })?;
         // one draw per task in population order, so that a task keeps its
         // draw however the tasks are batched
         let uniforms: Vec<f64> = idxs.iter().map(|_| self.rng.unit()).collect();
@@ -584,9 +607,9 @@ impl ChoiceModel {
     /// * `apply_location`: update the activity's location (zone).
     /// * `apply_mode`: update travel modes.
     /// * `once_per_agent`: apply the same selection to all of an agent's activities in scope.
-    pub fn apply(
+    pub fn apply<P: Households + ?Sized>(
         &mut self,
-        population: &mut Population,
+        population: &mut P,
         apply_location: bool,
         apply_mode: bool,
         once_per_agent: bool,
@@ -594,39 +617,52 @@ impl ChoiceModel {
     ) -> Result<()> {
         self.selections(population)?;
         let selections = self.selections.as_ref().unwrap();
+        let idxs = &selections.choice_set.idxs;
         let mut pid: Option<&str> = None;
         let mut destination = String::new();
         let mut trmode = String::new();
-        for (idx, selection) in selections.choice_set.idxs.iter().zip(&selections.selections) {
-            if !(once_per_agent && pid == Some(idx.pid.as_str())) {
-                destination = selection.destination.clone();
-                trmode = selection.mode.clone();
-            }
-            pid = Some(idx.pid.as_str());
-            let person = population
-                .get_mut(&idx.hid)
-                .and_then(|h| h.people.get_mut(&idx.pid))
-                .ok_or_else(|| PamError::NotFound(format!("{}/{}", idx.hid, idx.pid)))?;
-            let plan_idx = idx.seq * 2;
-            let Some(PlanComponent::Activity(act)) = person.plan.day.get_mut(plan_idx) else {
-                return Err(PamError::OutOfRange("Selection does not match an activity in the plan".into()));
-            };
-            if apply_location {
-                act.location.area = Some(destination.as_str().into());
-            }
-            if apply_mode && plan_idx > 0 {
-                match apply_mode_to {
-                    ApplyModeTo::Chain => apply_mode_to_home_chain(&mut person.plan, plan_idx, &trmode),
-                    ApplyModeTo::PreviousLeg => {
-                        if let PlanComponent::Leg(l) = &mut person.plan.day[plan_idx - 1] {
-                            l.mode = Some(trmode.as_str().into());
+        let mut first = 0;
+        while first < idxs.len() {
+            // the tasks of a household come one after another, and it is changed once for them all
+            let task = &idxs[first];
+            let together = |idx: &&ChoiceIdx| idx.household == task.household && idx.hid == task.hid;
+            let end = first + idxs[first..].iter().take_while(together).count();
+            let position = position_of(population, task)
+                .map_err(|_| PamError::NotFound(format!("{}/{}", task.hid, task.pid)))?;
+            population.change(position, &mut |hh: &mut Household| -> Result<()> {
+                for (idx, selection) in idxs[first..end].iter().zip(&selections.selections[first..end]) {
+                    if !(once_per_agent && pid == Some(idx.pid.as_str())) {
+                        destination = selection.destination.clone();
+                        trmode = selection.mode.clone();
+                    }
+                    pid = Some(idx.pid.as_str());
+                    let person = hh
+                        .people
+                        .get_mut(&idx.pid)
+                        .ok_or_else(|| PamError::NotFound(format!("{}/{}", idx.hid, idx.pid)))?;
+                    let plan_idx = idx.seq * 2;
+                    let Some(PlanComponent::Activity(act)) = person.plan.day.get_mut(plan_idx) else {
+                        return Err(PamError::OutOfRange("Selection does not match an activity in the plan".into()));
+                    };
+                    if apply_location {
+                        act.location.area = Some(destination.as_str().into());
+                    }
+                    if apply_mode && plan_idx > 0 {
+                        match apply_mode_to {
+                            ApplyModeTo::Chain => apply_mode_to_home_chain(&mut person.plan, plan_idx, &trmode),
+                            ApplyModeTo::PreviousLeg => {
+                                if let PlanComponent::Leg(l) = &mut person.plan.day[plan_idx - 1] {
+                                    l.mode = Some(trmode.as_str().into());
+                                }
+                            }
                         }
                     }
                 }
-            }
+                Ok(())
+            })?;
+            first = end;
         }
-        link_population(population);
-        Ok(())
+        link_households(population)
     }
 }
 
@@ -637,7 +673,7 @@ impl ChoiceMNL {
     /// A multinomial logit model: probabilities from utilities by the logit formula, and one
     /// alternative drawn at random by those probabilities.
     #[allow(clippy::new_ret_no_self)]
-    pub fn new(population: &mut Population, od: OD, zones: &Zones) -> Result<ChoiceModel> {
+    pub fn new<P: Households + ?Sized>(population: &mut P, od: OD, zones: &Zones) -> Result<ChoiceModel> {
         let mut model = ChoiceModel::new(population, od, zones)?;
         model.func_probabilities = Some(Box::new(calculate_mnl_probabilities));
         model.builtin_sampling = true;
