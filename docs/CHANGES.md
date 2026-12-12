@@ -497,10 +497,30 @@ whole table, and a test writes three populations (two plans files and a
 travel diary, with and without coordinate systems and geometry) and an
 empty one both ways and compares every file.
 
-Reading was already this way where it can be: `read_matsim` builds each
-person as it reaches them in the plans file. A travel diary is still read
-whole, because its three tables are linked to each other before any plan
-is built.
+### A travel diary taken in a few households at a time
+
+`read_matsim` already builds each person as it reaches them in the plans
+file. A travel diary could only be given whole: three tables, linked to
+each other before any plan is built. From Python that meant every value of
+every column as a Python object and then as a value here, all at once:
+about 4 GB on top of the tables for 565,000 people.
+
+`Population::append` moves the households of one population into another,
+after those already there, and refuses a household that is in both. With
+it a diary is built in parts: the rows of some of the households from each
+table, built into a population and appended (Python:
+`Population.add_tables`, after `Population.from_tables` for the first
+part). Only one part is held as values at a time.
+
+The population is the one the whole tables give when the parts come in
+the order households are put in (sorted by id) and each table names the
+household of every row. A test in `read/diary.rs` builds the test diary
+whole and in parts of one and two households and compares the tables
+written from each; one in `python/tests/test_pam_rust.py` compares the
+columns. One limit: a column that is worked out for a table (a home zone
+copied from another table, say) is typed from the rows of the part, so a
+part with gaps in whole numbers holds decimals where a part without holds
+whole numbers.
 
 ## 10. Considered and left as they are
 

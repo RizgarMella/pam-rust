@@ -249,6 +249,30 @@ def test_population_as_tables_of_columns():
         except ValueError:
             pass
 
+def test_population_from_tables_in_parts():
+    people = {"pid": [1, 2], "hid": [1, 2], "age": [30, None], "region": ["North West", "London"]}
+    whole = pam.Population.from_tables(diary(), people=people)
+
+    def rows(table, hid):
+        keep = [i for i, h in enumerate(table["hid"]) if h == hid]
+        return {name: [values[i] for i in keep] for name, values in table.items()}
+
+    built = pam.Population.from_tables(rows(diary(), 1), people=rows(people, 1))
+    assert built.add_tables(rows(diary(), 2), people=rows(people, 2)) == 1
+    assert built.sizes() == whole.sizes() == (2, 6, 4)
+    for table, names in (("people", ["pid", "hid", "home_zone", "attribute:age", "attribute:region", "first_leg"]),
+                         ("activities", ["person", "type", "zone", "start", "end"]),
+                         ("legs", ["person", "mode", "purpose", "from_zone", "to_zone", "start", "end"])):
+        for name in names:
+            assert column(built, table, name) == column(whole, table, name), (table, name)
+    try:
+        built.add_tables(rows(diary(), 2))                     # a household that is already there
+        raise AssertionError("a household was added twice")
+    except ValueError:
+        pass
+    assert built.sizes() == whole.sizes()
+
+
 def test_choice_model_on_a_population_from_tables():
     population = pam.Population.from_tables(diary(), people={"pid": [1, 2], "hid": [1, 2], "age": [30, 40]})
     assert population.num_people == 2

@@ -36,6 +36,21 @@ impl Population {
     pub fn add(&mut self, household: Household) {
         self.households.insert(household.hid.clone(), household);
     }
+    /// Move the households of another population into this one, after those already
+    /// here, and return how many came. A household id that is in both is an error, and
+    /// then nothing is moved. Only households come: the other population's name and
+    /// vehicles are dropped.
+    ///
+    /// This is how a population too large to build in one go is built in parts: each
+    /// part from the rows of some of the households, appended in turn.
+    pub fn append(&mut self, other: Population) -> Result<usize> {
+        if let Some(hid) = other.households.keys().find(|hid| self.households.contains_key(*hid)) {
+            return Err(PamError::InvalidInput(format!("household {hid} is already in the population")));
+        }
+        let added = other.households.len();
+        self.households.extend(other.households);
+        Ok(added)
+    }
     /// Add a person directly, in a new single person household of the same id.
     pub fn add_person(&mut self, person: Person) {
         let mut hh = Household::new(person.pid.clone());

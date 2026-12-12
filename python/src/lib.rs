@@ -545,6 +545,34 @@ impl Population {
             .map_err(err)?;
         Ok(Population { inner, household_key: household_key.to_string() })
     }
+    /// Add the households of more travel diary tables, given as for `from_tables`, after
+    /// those already here, and return how many came. This is how a large population is
+    /// built without holding its tables whole: hand over the rows of some of the
+    /// households at a time, each part with every row of its households in all three
+    /// tables. A household that is already here is an error.
+    ///
+    /// The population is the one `from_tables` builds from the whole tables when the
+    /// parts come in the order it puts households in (sorted by id) and every table
+    /// names the household of each row. A column pam has to work out for a table, such as
+    /// a home zone it copies from another table, is typed from the rows of the part.
+    #[pyo3(signature = (trips, people=None, households=None))]
+    fn add_tables(
+        &mut self,
+        py: Python<'_>,
+        trips: &Bound<'_, PyDict>,
+        people: Option<&Bound<'_, PyDict>>,
+        households: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<usize> {
+        let trips = model::frame(trips)?;
+        let people = people.map(model::frame).transpose()?;
+        let households = households.map(model::frame).transpose()?;
+        let more = py
+            .detach(move || {
+                pam::read::load_travel_diary(trips, people, households, &pam::read::DiaryOptions::default())
+            })
+            .map_err(err)?;
+        self.inner.append(more).map_err(err)
+    }
     /// The number of rows of the three tables: (people, activities, legs).
     fn sizes(&self) -> (usize, usize, usize) {
         tables::sizes(&self.inner)
