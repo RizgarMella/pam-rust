@@ -621,3 +621,55 @@ pub fn sample_population(trips: &Frame, sample_perc: f64, weight_col: &str, rng:
     let rows: Vec<usize> = (0..trips.len()).filter(|r| chosen.contains(&key_str(&pid[*r]))).collect();
     Ok(trips.take(&rows))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data(name: &str) -> Frame {
+        Frame::read_csv(&format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    }
+
+    /// The rows of a table whose household is one of those given.
+    fn of(frame: &Frame, households: &[String]) -> Frame {
+        let hid = frame.col("hid").unwrap();
+        let rows: Vec<usize> = (0..frame.len()).filter(|row| households.contains(&key_str(&hid[*row]))).collect();
+        frame.take(&rows)
+    }
+
+    fn tables(population: &Population, name: &str) -> Vec<Vec<u8>> {
+        let dir = std::env::temp_dir().join(format!("pam-diary-parts-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::write::to_csv(population, &dir.to_string_lossy(), None, None, false).unwrap();
+        ["households", "people", "legs", "activities"]
+            .iter()
+            .map(|table| std::fs::read(dir.join(format!("{table}.csv"))).unwrap())
+            .collect()
+    }
+
+    /// Built from the rows of a few households at a time and appended, a population is
+    /// the one built from the whole tables.
+    #[test]
+    fn a_population_built_in_parts_is_the_one_built_whole() {
+        let (trips, persons, hhs) = (data("trips.csv"), data("persons.csv"), data("hhs.csv"));
+        let options = DiaryOptions::default();
+        let whole = load_travel_diary(trips.clone(), Some(persons.clone()), Some(hhs.clone()), &options).unwrap();
+        let households: Vec<String> = whole.households.keys().cloned().collect();
+        assert!(households.len() >= 2);
+        for size in [1, 2, households.len()] {
+            let mut built = Population::new();
+            for part in households.chunks(size) {
+                let (t, p, h) = (of(&trips, part), of(&persons, part), of(&hhs, part));
+                let more = load_travel_diary(t, Some(p), Some(h), &options).unwrap();
+                assert_eq!(built.append(more).unwrap(), part.len());
+            }
+            assert_eq!(built.households.keys().collect::<Vec<_>>(), whole.households.keys().collect::<Vec<_>>());
+            assert!(tables(&built, "parts") == tables(&whole, "whole"), "in parts of {size}");
+        }
+        // a household cannot come twice
+        let again = load_travel_diary(trips.clone(), Some(persons.clone()), Some(hhs.clone()), &options).unwrap();
+        let mut built = load_travel_diary(trips, Some(persons), Some(hhs), &options).unwrap();
+        assert!(built.append(again).is_err());
+        assert_eq!(built.households.len(), households.len());
+    }
+}

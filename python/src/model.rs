@@ -11,6 +11,7 @@ use pam::core::{LocationSampler, SampleContext};
 use pam::error::PamError;
 use pam::geom::GeoTable;
 use pam::planner::choice_location::{ApplyModeTo, ChoiceMNL as PamChoiceMNL, ChoiceModel};
+use pam::planner::matrix::HierarchicalOptions;
 use pam::planner::od::{Form, Labels, OD as PamOD};
 use pam::planner::zones::Zones;
 use pam::read::Frame;
@@ -93,11 +94,14 @@ pub fn index_bytes(py: Python<'_>, values: &[u32]) -> Py<PyBytes> {
 /// value for each origin and destination.
 ///
 /// A measure by a mode is held in the form it is given in: in full
-/// (`set_matrix`), or by destination (`set_by_destination`) when it has one
-/// value for each destination whatever the origin. One that is never given
-/// takes no memory, and reading it is an error. The form is never worked out
-/// from the values, so the memory taken depends on what was given and not on
-/// what the numbers are. `stored_values` and `dense_values` report it.
+/// (`set_matrix`); by destination (`set_by_destination`) when it has one
+/// value for each destination whatever the origin; hierarchically
+/// (`set_hierarchical`) when it varies smoothly between places and may be
+/// held within a tolerance in less memory; or coded (`set_coded`) when it has
+/// few different values. One that is never given takes no memory, and reading
+/// it is an error. The form is never worked out from the values.
+/// `stored_bytes`, `stored_values` and `dense_values` report the memory taken.
+/// Whatever the form, `row`, `column`, `get` and `matrix` read it the same way.
 #[pyclass(name = "OD")]
 pub struct OD {
     /// The data.
@@ -159,10 +163,15 @@ impl OD {
     fn modes(&self) -> Vec<String> {
         self.inner.labels.mode.clone()
     }
-    /// The number of values held.
+    /// The memory held, counted in 64 bit values.
     #[getter]
     fn stored_values(&self) -> usize {
         self.inner.stored_values()
+    }
+    /// The bytes held by the measures.
+    #[getter]
+    fn stored_bytes(&self) -> usize {
+        self.inner.stored_bytes()
     }
     /// The number of values there would be with every measure and mode in full.
     #[getter]
@@ -173,11 +182,14 @@ impl OD {
     fn copy(&self) -> OD {
         OD { inner: self.inner.clone() }
     }
-    /// How a measure by a mode is held: "full", "by destination" or "not held".
+    /// How a measure by a mode is held: "full", "by destination", "hierarchical", "coded" or
+    /// "not held".
     fn form(&self, measure: &str, mode: &str) -> PyResult<&'static str> {
         Ok(match self.inner.form(self.var(measure)?, self.mode(mode)?).map_err(err)? {
             Form::Full => "full",
             Form::ByDestination => "by destination",
+            Form::Hierarchical => "hierarchical",
+            Form::Coded => "coded",
             Form::NotHeld => "not held",
         })
     }
@@ -195,6 +207,76 @@ impl OD {
         let (v, m) = (self.var(measure)?, self.mode(mode)?);
         let values = floats(data, self.inner.shape()[2], "set_by_destination")?;
         self.inner.set_by_destination(v, m, values).map_err(err)
+    }
+    /// Give a measure by a mode to be held hierarchically, for one that varies smoothly
+    /// between places. `data` is the matrix in full (64 bit floats, origins by destinations,
+    /// as bytes) and is not kept. Every value read back is within `tolerance` of the value
+    /// given, in the units of the measure; zero is exact and saves little. `origin_points`
+    /// is an x and a y for each origin (64 bit floats, as bytes), and `destination_points`
+    /// the same for the destinations; left out, they are where the origins are, which
+    /// needs as many destinations as origins. `leaf` is the size of the smallest groups of
+    /// zones, and `separation` how far apart two groups are to count as well apart.
+    #[pyo3(signature = (measure, mode, data, tolerance, origin_points, destination_points=None, leaf=64, separation=1.0))]
+    #[allow(clippy::too_many_arguments)]
+    fn set_hierarchical(
+        &mut self,
+        py: Python<'_>,
+        measure: &str,
+        mode: &str,
+        data: &[u8],
+        tolerance: f64,
+        origin_points: &[u8],
+        destination_points: Option<&[u8]>,
+        leaf: usize,
+        separation: f64,
+    ) -> PyResult<()> {
+        let (v, m) = (self.var(measure)?, self.mode(mode)?);
+        let s = self.inner.shape();
+        let points = |data: &[u8], count: usize, what: &str| -> PyResult<Vec<[f64; 2]>> {
+            Ok(floats(data, count * 2, what)?.as_chunks::<2>().0.to_vec())
+        };
+        let origins = points(origin_points, s[1], "set_hierarchical, origin_points")?;
+        let destinations = match destination_points {
+            Some(data) => points(data, s[2], "set_hierarchical, destination_points")?,
+            None if s[1] == s[2] => origins.clone(),
+            None => {
+                return Err(invalid(
+                    "set_hierarchical: destination_points is needed when origins and destinations differ in number",
+                ));
+            }
+        };
+        if leaf == 0 || separation.is_nan() || separation <= 0.0 {
+            return Err(invalid("set_hierarchical: leaf is 1 or more and separation is more than 0"));
+        }
+        let values = floats(data, s[1] * s[2], "set_hierarchical")?;
+        let options = HierarchicalOptions { tolerance, leaf, separation };
+        let inner = &mut self.inner;
+        py.detach(|| inner.set_hierarchical(v, m, &values, &origins, &destinations, options)).map_err(err)
+    }
+    /// Give a measure by a mode to be held coded, for one with few different values (a yes
+    /// or no, a number of steps): 64 bit floats, origins by destinations, as bytes. It is
+    /// exact. More than 65,536 different values are refused.
+    fn set_coded(&mut self, py: Python<'_>, measure: &str, mode: &str, data: &[u8]) -> PyResult<()> {
+        let (v, m) = (self.var(measure)?, self.mode(mode)?);
+        let s = self.inner.shape();
+        let values = floats(data, s[1] * s[2], "set_coded")?;
+        let inner = &mut self.inner;
+        py.detach(|| inner.set_coded(v, m, &values)).map_err(err)
+    }
+    /// What a measure by a mode held hierarchically holds: its tolerance, the number of
+    /// blocks, how many are low rank, the highest rank, the share of values in low-rank
+    /// blocks, the bytes held and the number of values changed since it was given.
+    fn hierarchical_summary(&self, py: Python<'_>, measure: &str, mode: &str) -> PyResult<Py<PyDict>> {
+        let found = self.inner.hierarchical_summary(self.var(measure)?, self.mode(mode)?).map_err(err)?;
+        let out = PyDict::new(py);
+        out.set_item("tolerance", found.tolerance)?;
+        out.set_item("blocks", found.blocks)?;
+        out.set_item("low_rank_blocks", found.low_rank_blocks)?;
+        out.set_item("highest_rank", found.highest_rank)?;
+        out.set_item("low_rank_share", found.low_rank_share)?;
+        out.set_item("bytes", found.bytes)?;
+        out.set_item("changed_values", found.changed_values)?;
+        Ok(out.unbind())
     }
     /// Stop holding a measure by a mode.
     fn unset(&mut self, measure: &str, mode: &str) -> PyResult<()> {
@@ -224,14 +306,14 @@ impl OD {
     fn get(&self, measure: &str, origin: &str, destination: &str, mode: &str) -> PyResult<f64> {
         self.inner.get(measure, origin, destination, mode).map_err(err)
     }
-    /// Set a single value of a measure by a mode held in full.
+    /// Set a single value of a measure by a mode held in full, hierarchically or coded.
     fn set(&mut self, measure: &str, origin: &str, destination: &str, mode: &str, value: f64) -> PyResult<()> {
         let (v, m) = (self.var(measure)?, self.mode(mode)?);
         let o = self.inner.origin_index(origin).map_err(err)?;
         let d = self.inner.destination_index(destination).map_err(err)?;
         self.inner.set(v, o, d, m, value).map_err(err)
     }
-    /// Set the value of one destination from every origin, in either form.
+    /// Set the value of one destination from every origin, in any form.
     fn set_destination(&mut self, measure: &str, destination: &str, mode: &str, value: f64) -> PyResult<()> {
         let (v, m) = (self.var(measure)?, self.mode(mode)?);
         let d = self.inner.destination_index(destination).map_err(err)?;

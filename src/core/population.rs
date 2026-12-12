@@ -12,6 +12,30 @@ use crate::vehicles::{Vehicle, VehicleManager, VehicleType};
 use indexmap::IndexMap;
 use std::collections::BTreeSet;
 
+/// The bytes a population holds, by what holds them ([`Population::held`]). An account
+/// made by going through the population and adding up sizes: it leaves out what the
+/// allocator adds around each piece, the table of shared names, and the text of routes.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Held {
+    /// The households themselves.
+    pub households: usize,
+    /// The people themselves, with any vehicles.
+    pub people: usize,
+    /// The attributes of households and people: a name and a value each.
+    pub attributes: usize,
+    /// The activities and legs of every plan.
+    pub plans: usize,
+    /// The text of ids and of attribute values.
+    pub text: usize,
+}
+
+impl Held {
+    /// All of it.
+    pub fn total(&self) -> usize {
+        self.households + self.people + self.attributes + self.plans + self.text
+    }
+}
+
 /// A population of households.
 #[derive(Debug, Clone, Default)]
 pub struct Population {
@@ -35,6 +59,67 @@ impl Population {
     /// Add a household, replacing any household with the same id.
     pub fn add(&mut self, household: Household) {
         self.households.insert(household.hid.clone(), household);
+    }
+    /// Move the households of another population into this one, after those already
+    /// here, and return how many came. A household id that is in both is an error, and
+    /// then nothing is moved. Only households come: the other population's name and
+    /// vehicles are dropped.
+    ///
+    /// This is how a population too large to build in one go is built in parts: each
+    /// part from the rows of some of the households, appended in turn.
+    pub fn append(&mut self, other: Population) -> Result<usize> {
+        if let Some(hid) = other.households.keys().find(|hid| self.households.contains_key(*hid)) {
+            return Err(PamError::InvalidInput(format!("household {hid} is already in the population")));
+        }
+        let added = other.households.len();
+        self.households.extend(other.households);
+        Ok(added)
+    }
+    /// The bytes the population holds, by what holds them.
+    pub fn held(&self) -> Held {
+        use std::mem::size_of;
+        // a map keeps, for each place it has room for, the entry, its hash and its position
+        let entry = |bytes: usize| bytes + 2 * size_of::<usize>();
+        let text_of = |id: &Option<Value>| id.as_ref().map_or(0, Value::stored_bytes);
+        let plan = |plan: &Plan| {
+            let legs: usize = plan
+                .day
+                .iter()
+                .map(|component| match component {
+                    PlanComponent::Leg(leg) => {
+                        let route = match &leg.route.xml {
+                            Some(xml) => size_of::<crate::activity::RouteXml>() + xml.attributes.stored_bytes(),
+                            None => 0,
+                        };
+                        leg.attributes.stored_bytes() + route
+                    }
+                    PlanComponent::Activity(_) => 0,
+                })
+                .sum();
+            plan.day.capacity() * size_of::<PlanComponent>() + legs
+        };
+        let (mut people, mut attributes, mut plans, mut text) = (0, 0, 0, 0);
+        for (key, household) in &self.households {
+            text += key.capacity() + household.hid.capacity() + text_of(&household.hid_attribute);
+            let values = household.attributes.stored_bytes();
+            let texts: usize = household.attributes.iter().map(|(_, value)| value.stored_bytes()).sum();
+            attributes += values - texts;
+            text += texts;
+            people += household.people.capacity() * entry(size_of::<(String, Person)>());
+            for (key, person) in &household.people {
+                text += key.capacity() + person.pid.capacity() + text_of(&person.pid_attribute);
+                let values = person.attributes.stored_bytes();
+                let texts: usize = person.attributes.iter().map(|(_, value)| value.stored_bytes()).sum();
+                attributes += values - texts;
+                text += texts;
+                people += person.vehicles.capacity() * entry(size_of::<(String, Vehicle)>());
+                plans += plan(&person.plan);
+                plans += person.plans_non_selected.capacity() * size_of::<Plan>();
+                plans += person.plans_non_selected.iter().map(&plan).sum::<usize>();
+            }
+        }
+        let households = self.households.capacity() * entry(size_of::<(String, Household)>());
+        Held { households, people, attributes, plans, text }
     }
     /// Add a person directly, in a new single person household of the same id.
     pub fn add_person(&mut self, person: Person) {

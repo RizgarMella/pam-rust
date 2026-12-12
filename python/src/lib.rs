@@ -545,6 +545,54 @@ impl Population {
             .map_err(err)?;
         Ok(Population { inner, household_key: household_key.to_string() })
     }
+    /// Add the households of more travel diary tables, given as for `from_tables`, after
+    /// those already here, and return how many came. This is how a large population is
+    /// built without holding its tables whole: hand over the rows of some of the
+    /// households at a time, each part with every row of its households in all three
+    /// tables. A household that is already here is an error.
+    ///
+    /// The population is the one `from_tables` builds from the whole tables when the
+    /// parts come in the order it puts households in (sorted by id) and every table
+    /// names the household of each row. A column pam has to work out for a table, such as
+    /// a home zone it copies from another table, is typed from the rows of the part.
+    #[pyo3(signature = (trips, people=None, households=None))]
+    fn add_tables(
+        &mut self,
+        py: Python<'_>,
+        trips: &Bound<'_, PyDict>,
+        people: Option<&Bound<'_, PyDict>>,
+        households: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<usize> {
+        let trips = model::frame(trips)?;
+        let people = people.map(model::frame).transpose()?;
+        let households = households.map(model::frame).transpose()?;
+        let more = py
+            .detach(move || {
+                pam::read::load_travel_diary(trips, people, households, &pam::read::DiaryOptions::default())
+            })
+            .map_err(err)?;
+        self.inner.append(more).map_err(err)
+    }
+    /// The bytes the population holds, by what holds them: `households`, `people`,
+    /// `attributes` (a name and a value each), `plans` (activities and legs), `text` (ids
+    /// and attribute values that are text) and `total`; and the bytes one `person`,
+    /// one `activity_or_leg` and one `attribute` takes. An account made by adding up
+    /// sizes, which leaves out what the allocator adds around each piece.
+    fn held(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
+        use std::mem::size_of;
+        let held = self.inner.held();
+        let out = PyDict::new(py);
+        out.set_item("households", held.households)?;
+        out.set_item("people", held.people)?;
+        out.set_item("attributes", held.attributes)?;
+        out.set_item("plans", held.plans)?;
+        out.set_item("text", held.text)?;
+        out.set_item("total", held.total())?;
+        out.set_item("person", size_of::<pam::core::Person>())?;
+        out.set_item("activity_or_leg", size_of::<pam::activity::PlanComponent>())?;
+        out.set_item("attribute", size_of::<(pam::sym::Sym, pam::value::Value)>())?;
+        Ok(out.unbind())
+    }
     /// The number of rows of the three tables: (people, activities, legs).
     fn sizes(&self) -> (usize, usize, usize) {
         tables::sizes(&self.inner)
@@ -607,7 +655,8 @@ impl Population {
     }
     /// Write the tables of a travel diary to a folder: `households.csv`, `people.csv`,
     /// `legs.csv` and `activities.csv`, and with `geojson` the same with geometry. `crs` is
-    /// the coordinate system of the points and `to_crs` the one to write them in.
+    /// the coordinate system of the points and `to_crs` the one to write them in. The files
+    /// are written a household at a time, so this takes little memory at any size.
     #[pyo3(signature = (folder, crs=None, to_crs=None, geojson=true))]
     fn write_tables(
         &self,

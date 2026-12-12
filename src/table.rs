@@ -94,6 +94,89 @@ impl From<Time> for Cell {
 /// A record: column name to cell, in insertion order.
 pub type Record = IndexMap<String, Cell>;
 
+/// What the cells of a column are, which decides how each is written: pandas
+/// writes a whole number as a decimal in a column that also has decimals or
+/// missing values, and a time as a date in a column of midnights. Built by
+/// showing it every cell of the column ([`ColumnStats::see`]), so a column
+/// can be written a row at a time once it has been looked through.
+#[derive(Debug, Clone, Default)]
+pub struct ColumnStats {
+    nulls: bool,
+    ints: usize,
+    floats: usize,
+    strs: usize,
+    bools: usize,
+    times: usize,
+    not_midnight: bool,
+    micros: bool,
+}
+
+impl ColumnStats {
+    /// Take one cell of the column into account.
+    pub fn see(&mut self, cell: &Cell) {
+        match cell {
+            Cell::Null => self.nulls = true,
+            Cell::Int(_) => self.ints += 1,
+            Cell::Float(_) => self.floats += 1,
+            Cell::Str(_) => self.strs += 1,
+            Cell::Bool(_) => self.bools += 1,
+            Cell::DateTime(t) => {
+                self.times += 1;
+                self.not_midnight |= !t.is_midnight();
+                self.micros |= t.microsecond() != 0;
+            }
+        }
+    }
+    /// A row that has no cell for the column: a missing value.
+    pub fn see_missing(&mut self) {
+        self.nulls = true;
+    }
+    /// Whether the column is written as decimals where it holds whole numbers: it has
+    /// only numbers, and decimals or missing values among them.
+    fn as_float(&self) -> bool {
+        let numbers_only = self.strs == 0 && self.bools == 0 && self.times == 0 && (self.ints + self.floats) > 0;
+        numbers_only && (self.floats > 0 || self.nulls)
+    }
+    /// Whether a geospatial file holds the column as reals: it has decimals, or whole
+    /// numbers and missing values.
+    pub fn real(&self) -> bool {
+        self.floats > 0 || (self.nulls && self.ints > 0)
+    }
+    /// One cell of the column as pandas `to_csv` would write it.
+    pub fn csv(&self, cell: &Cell) -> String {
+        match cell {
+            Cell::Null => String::new(),
+            Cell::Bool(true) => "True".to_string(),
+            Cell::Bool(false) => "False".to_string(),
+            Cell::Int(i) => {
+                if self.as_float() {
+                    float_str(*i as f64)
+                } else {
+                    i.to_string()
+                }
+            }
+            Cell::Float(f) => float_str(*f),
+            Cell::Str(s) => s.clone(),
+            Cell::DateTime(t) => {
+                if self.times > 0 && !self.not_midnight && self.strs == 0 {
+                    t.date_str()
+                } else if self.micros {
+                    format!(
+                        "{} {:02}:{:02}:{:02}.{:06}",
+                        t.date_str(),
+                        t.hour(),
+                        t.minute(),
+                        t.second(),
+                        t.microsecond()
+                    )
+                } else {
+                    format!("{} {:02}:{:02}:{:02}", t.date_str(), t.hour(), t.minute(), t.second())
+                }
+            }
+        }
+    }
+}
+
 /// Column oriented table built from records (missing cells are null).
 #[derive(Debug, Clone, Default)]
 pub struct Table {
@@ -162,60 +245,11 @@ impl Table {
 
     /// Format every cell of a column as pandas `to_csv` would.
     fn format_column(&self, col: usize) -> Vec<String> {
-        let mut has_null = false;
-        let (mut ints, mut floats, mut strs, mut bools, mut dts) = (0, 0, 0, 0, 0);
+        let mut holds = ColumnStats::default();
         for r in &self.rows {
-            match &r[col] {
-                Cell::Null => has_null = true,
-                Cell::Int(_) => ints += 1,
-                Cell::Float(_) => floats += 1,
-                Cell::Str(_) => strs += 1,
-                Cell::Bool(_) => bools += 1,
-                Cell::DateTime(_) => dts += 1,
-            }
+            holds.see(&r[col]);
         }
-        let numeric_only = strs == 0 && bools == 0 && dts == 0 && (ints + floats) > 0;
-        // an integer column with missing values (or any floats) becomes float
-        let as_float = numeric_only && (floats > 0 || has_null);
-        let dates_only = dts > 0
-            && self.rows.iter().all(|r| match &r[col] {
-                Cell::DateTime(t) => t.is_midnight(),
-                _ => true,
-            });
-        let any_micros = self.rows.iter().any(|r| matches!(&r[col], Cell::DateTime(t) if t.microsecond() != 0));
-        self.rows
-            .iter()
-            .map(|r| match &r[col] {
-                Cell::Null => String::new(),
-                Cell::Bool(true) => "True".to_string(),
-                Cell::Bool(false) => "False".to_string(),
-                Cell::Int(i) => {
-                    if as_float {
-                        float_str(*i as f64)
-                    } else {
-                        i.to_string()
-                    }
-                }
-                Cell::Float(f) => float_str(*f),
-                Cell::Str(s) => s.clone(),
-                Cell::DateTime(t) => {
-                    if dates_only && strs == 0 {
-                        t.date_str()
-                    } else if any_micros {
-                        format!(
-                            "{} {:02}:{:02}:{:02}.{:06}",
-                            t.date_str(),
-                            t.hour(),
-                            t.minute(),
-                            t.second(),
-                            t.microsecond()
-                        )
-                    } else {
-                        format!("{} {:02}:{:02}:{:02}", t.date_str(), t.hour(), t.minute(), t.second())
-                    }
-                }
-            })
-            .collect()
+        self.rows.iter().map(|r| holds.csv(&r[col])).collect()
     }
 
     /// Render as CSV text.

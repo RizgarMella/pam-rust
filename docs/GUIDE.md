@@ -368,6 +368,24 @@ starts if one it does read is missing. The form is always the caller's
 statement and never a guess from the values, so the memory a model takes
 does not change when a matrix that was empty is filled.
 
+Two further forms hold a matrix in less memory (`src/planner/matrix.rs`).
+Both are read exactly as a matrix in full is, and both are chosen by the
+caller for a matrix, never worked out.
+
+- **Hierarchical**, for a matrix that varies smoothly between places, such
+  as a travel time. It is given in full, with where each zone is and a
+  tolerance, and every value read back is within that tolerance of the one
+  given. Zones are grouped by where they are into a tree; the part of the
+  matrix between two groups that are well apart is held as the product of
+  two thin matrices, and the parts between nearby groups are split further.
+  How much it saves depends on the tolerance and on the matrix: a loose
+  tolerance on a smooth matrix saves most, a tolerance of zero is exact and
+  saves little, and a matrix with noise in it that is larger than the
+  tolerance is held correctly and saves nothing. Reading a row takes more
+  work than from a matrix in full, because the row is worked out.
+- **Coded**, for a matrix with few different values, such as a yes or no.
+  It is exact and takes 1 to 16 bits for each origin and destination.
+
 The utilities of every person for every alternative make a large table. For
 big populations the model can be run in batches of home zones, keeping only
 the choices and totals (`ChoiceModel::set_batching`).
