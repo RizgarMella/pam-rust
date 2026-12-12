@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "pam-rust"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "clap",
  "crs-definitions",
@@ -1111,7 +1111,7 @@ dependencies = [
 
 [[package]]
 name = "pam-rust-python"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "indexmap",
  "pam-rust",

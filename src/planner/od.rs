@@ -3,7 +3,7 @@
 //! # How it is held
 //!
 //! The data is one matrix for each measure and mode. A matrix is held in the
-//! form it is given in, which is one of two, or it is not held:
+//! form it is given in, which is one of four, or it is not held:
 //!
 //! - **in full** ([`OD::set_matrix`]): one value for each origin and
 //!   destination. A travel time is like this.
@@ -11,6 +11,14 @@
 //!   destination, which is the value from every origin. A total by
 //!   destination or a price at a destination is like this. It takes one row,
 //!   not a row for each origin.
+//! - **hierarchical** ([`OD::set_hierarchical`]): for a matrix that varies
+//!   smoothly between places, such as a travel time. It is given in full with
+//!   where each zone is and a tolerance, and held in less memory with every
+//!   value within the tolerance of the one given. See
+//!   [`matrix`](crate::planner::matrix).
+//! - **coded** ([`OD::set_coded`]): for a matrix with few different values,
+//!   such as a yes or no or a number of steps. It is exact, and takes a few
+//!   bits for each origin and destination.
 //! - **not held**: a dataset made with [`OD::unfilled`] holds nothing until
 //!   it is given, so a model can be given only the measures it uses.
 //!   [`OD::require`] says which are missing, and the choice model checks its
@@ -18,13 +26,21 @@
 //!
 //! The form is the caller's statement of what the measure is. It is never
 //! worked out from the values: a matrix given in full is held in full even
-//! if it is all zeros today, so the memory a dataset takes depends on what
-//! was declared and its size, and not on what the numbers happen to be.
-//! [`OD::stored_values`] and [`OD::dense_values`] report it.
+//! if it is all zeros today, and a matrix is hierarchical or coded only
+//! because it was given that way. [`OD::stored_bytes`], [`OD::stored_values`]
+//! and [`OD::dense_values`] report the memory taken.
+//!
+//! Whatever the form, a matrix is read the same way: a value ([`OD::at`]), the
+//! values from one origin ([`OD::row`]) or to one destination
+//! ([`OD::column`]). In the hierarchical and coded forms a row is worked out
+//! when it is asked for, so [`OD::row`] gives the values held where it can
+//! and a new list where it cannot.
 //!
 //! A copy of a dataset shares its matrices with the original until one of
 //! them is written to, so handing a dataset to a model does not double it.
 use crate::error::{PamError, Result};
+use crate::planner::matrix::{Coded, Hierarchical, HierarchicalOptions, HierarchicalSummary, Point};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// Labels of the four OD dimensions.
@@ -49,6 +65,10 @@ enum Plane {
     Full(Arc<Vec<f64>>),
     /// One value for each destination, the same from every origin.
     ByDestination(Arc<Vec<f64>>),
+    /// A tree of blocks, each low rank or in full, within a tolerance.
+    Hierarchical(Arc<Hierarchical>),
+    /// A short list of values and a position in it for each origin and destination.
+    Coded(Arc<Coded>),
 }
 
 /// How one matrix of an [`OD`] is held; see [`OD::form`] and the [module](self).
@@ -60,6 +80,10 @@ pub enum Form {
     Full,
     /// By destination: one value for each destination, the same from every origin.
     ByDestination,
+    /// Hierarchical: in less memory, every value within a tolerance of the one given.
+    Hierarchical,
+    /// Coded: a short list of values and a position in it for each origin and destination.
+    Coded,
 }
 
 /// Holds origin-destination matrices for a number of variables and modes,
@@ -171,22 +195,70 @@ impl OD {
     /// dataset before it is read this way.
     #[inline]
     pub fn at(&self, v: usize, o: usize, d: usize, m: usize) -> f64 {
-        self.row(v, o, m)[d]
+        let nd = self.labels.destination_zones.len();
+        match &self.planes[v * self.labels.mode.len() + m] {
+            Plane::Full(values) => values[o * nd..(o + 1) * nd][d],
+            Plane::ByDestination(values) => {
+                assert!(o < self.labels.origin_zones.len(), "origin out of range");
+                values[d]
+            }
+            Plane::Hierarchical(matrix) => matrix.at(o, d),
+            Plane::Coded(matrix) => matrix.at(o, d),
+            Plane::NotHeld => panic!("{}", self.not_held(v, m)),
+        }
     }
     /// The values of one measure by one mode from one origin to every destination, by
-    /// positions. Nothing is copied.
+    /// positions. A matrix held in full or by destination is not copied; in the other forms
+    /// the row is worked out.
     ///
     /// # Panics
     ///
     /// As [`OD::at`].
     #[inline]
-    pub fn row(&self, v: usize, o: usize, m: usize) -> &[f64] {
+    pub fn row(&self, v: usize, o: usize, m: usize) -> Cow<'_, [f64]> {
         let nd = self.labels.destination_zones.len();
         match &self.planes[v * self.labels.mode.len() + m] {
-            Plane::Full(values) => &values[o * nd..(o + 1) * nd],
+            Plane::Full(values) => Cow::Borrowed(&values[o * nd..(o + 1) * nd]),
             Plane::ByDestination(values) => {
                 assert!(o < self.labels.origin_zones.len(), "origin out of range");
-                values.as_slice()
+                Cow::Borrowed(values.as_slice())
+            }
+            Plane::Hierarchical(matrix) => {
+                let mut out = vec![0.0; nd];
+                matrix.read_row(o, &mut out);
+                Cow::Owned(out)
+            }
+            Plane::Coded(matrix) => {
+                let mut out = vec![0.0; nd];
+                matrix.read_row(o, &mut out);
+                Cow::Owned(out)
+            }
+            Plane::NotHeld => panic!("{}", self.not_held(v, m)),
+        }
+    }
+    /// The values of one measure by one mode from every origin to one destination, by
+    /// positions.
+    ///
+    /// # Panics
+    ///
+    /// As [`OD::at`].
+    pub fn column(&self, v: usize, d: usize, m: usize) -> Vec<f64> {
+        let (no, nd) = (self.labels.origin_zones.len(), self.labels.destination_zones.len());
+        match &self.planes[v * self.labels.mode.len() + m] {
+            Plane::Full(values) => {
+                assert!(d < nd, "destination out of range");
+                (0..no).map(|o| values[o * nd + d]).collect()
+            }
+            Plane::ByDestination(values) => vec![values[d]; no],
+            Plane::Hierarchical(matrix) => {
+                let mut out = vec![0.0; no];
+                matrix.read_column(d, &mut out);
+                out
+            }
+            Plane::Coded(matrix) => {
+                let mut out = vec![0.0; no];
+                matrix.read_column(d, &mut out);
+                out
             }
             Plane::NotHeld => panic!("{}", self.not_held(v, m)),
         }
@@ -197,6 +269,8 @@ impl OD {
             Plane::NotHeld => Form::NotHeld,
             Plane::Full(_) => Form::Full,
             Plane::ByDestination(_) => Form::ByDestination,
+            Plane::Hierarchical(_) => Form::Hierarchical,
+            Plane::Coded(_) => Form::Coded,
         })
     }
     fn held(&self, v: usize, m: usize) -> Result<()> {
@@ -246,13 +320,13 @@ impl OD {
     pub fn from_origin(&self, var: &str, origin: &str, mode: &str) -> Result<Vec<f64>> {
         let (v, o, m) = (self.var_index(var)?, self.origin_index(origin)?, self.mode_index(mode)?);
         self.held(v, m)?;
-        Ok(self.row(v, o, m).to_vec())
+        Ok(self.row(v, o, m).into_owned())
     }
     /// Values from all origins: `od[var, :, destination, mode]`.
     pub fn to_destination(&self, var: &str, destination: &str, mode: &str) -> Result<Vec<f64>> {
         let (v, d, m) = (self.var_index(var)?, self.destination_index(destination)?, self.mode_index(mode)?);
         self.held(v, m)?;
-        Ok((0..self.shape()[1]).map(|o| self.at(v, o, d, m)).collect())
+        Ok(self.column(v, d, m))
     }
     /// Values to all destinations by all modes: `od[var, origin]`, row-major
     /// `(destination, mode)`.
@@ -284,32 +358,90 @@ impl OD {
                 }
                 Ok(out)
             }
+            Plane::Hierarchical(_) | Plane::Coded(_) => {
+                let mut out = Vec::with_capacity(no * self.labels.destination_zones.len());
+                for o in 0..no {
+                    out.extend_from_slice(&self.row(v, o, m));
+                }
+                Ok(out)
+            }
             Plane::NotHeld => Err(self.not_held(v, m)),
         }
     }
     /// The values by destination of a measure by a mode held by destination; an error if it
-    /// is held in full or not held.
+    /// is held in another form or not held.
     pub fn by_destination(&self, v: usize, m: usize) -> Result<&[f64]> {
         match &self.planes[self.plane_index(v, m)?] {
             Plane::ByDestination(values) => Ok(values.as_slice()),
-            Plane::Full(_) => Err(PamError::WrongKind(format!(
-                "'{}' by '{}' is held in full, not by destination",
+            Plane::NotHeld => Err(self.not_held(v, m)),
+            _ => Err(PamError::WrongKind(format!(
+                "'{}' by '{}' is not held by destination",
                 self.labels.vars[v], self.labels.mode[m]
             ))),
-            Plane::NotHeld => Err(self.not_held(v, m)),
         }
+    }
+    fn full_size(&self, values: usize) -> Result<()> {
+        let expected = self.labels.origin_zones.len() * self.labels.destination_zones.len();
+        if values != expected {
+            return Err(PamError::InvalidValue(format!(
+                "A matrix of the OD dataset has {expected} values (origins by destinations), not {values}"
+            )));
+        }
+        Ok(())
+    }
+    /// Give one measure by one mode to be held hierarchically: a value for each origin and
+    /// destination, origins first, where each origin and each destination is, and the
+    /// tolerance and other settings. Every value read back is within the tolerance of the
+    /// value given; see [`matrix`](crate::planner::matrix). The values given are not kept.
+    pub fn set_hierarchical(
+        &mut self,
+        v: usize,
+        m: usize,
+        values: &[f64],
+        origin_points: &[Point],
+        destination_points: &[Point],
+        options: HierarchicalOptions,
+    ) -> Result<()> {
+        let index = self.plane_index(v, m)?;
+        self.full_size(values.len())?;
+        if origin_points.len() != self.labels.origin_zones.len()
+            || destination_points.len() != self.labels.destination_zones.len()
+        {
+            return Err(PamError::InvalidValue(
+                "A hierarchical matrix needs a point for each origin and each destination".into(),
+            ));
+        }
+        let matrix = Hierarchical::build(values, origin_points, destination_points, options)?;
+        self.planes[index] = Plane::Hierarchical(Arc::new(matrix));
+        Ok(())
+    }
+    /// What a measure by a mode held hierarchically holds; an error if it is held in another
+    /// form or not held.
+    pub fn hierarchical_summary(&self, v: usize, m: usize) -> Result<HierarchicalSummary> {
+        match &self.planes[self.plane_index(v, m)?] {
+            Plane::Hierarchical(matrix) => Ok(matrix.summary()),
+            Plane::NotHeld => Err(self.not_held(v, m)),
+            _ => Err(PamError::WrongKind(format!(
+                "'{}' by '{}' is not held hierarchically",
+                self.labels.vars[v], self.labels.mode[m]
+            ))),
+        }
+    }
+    /// Give one measure by one mode to be held coded: a value for each origin and
+    /// destination, origins first, of which no more than [`Coded::MOST_VALUES`] are
+    /// different. It is exact.
+    pub fn set_coded(&mut self, v: usize, m: usize, values: &[f64]) -> Result<()> {
+        let index = self.plane_index(v, m)?;
+        self.full_size(values.len())?;
+        let matrix = Coded::build(values, self.labels.origin_zones.len(), self.labels.destination_zones.len())?;
+        self.planes[index] = Plane::Coded(Arc::new(matrix));
+        Ok(())
     }
     /// Give one measure by one mode in full: a value for each origin and destination, origins
     /// first. It is held in full whatever its values are.
     pub fn set_matrix(&mut self, v: usize, m: usize, values: Vec<f64>) -> Result<()> {
         let index = self.plane_index(v, m)?;
-        let expected = self.labels.origin_zones.len() * self.labels.destination_zones.len();
-        if values.len() != expected {
-            return Err(PamError::InvalidValue(format!(
-                "A matrix of the OD dataset has {expected} values (origins by destinations), not {}",
-                values.len()
-            )));
-        }
+        self.full_size(values.len())?;
         self.planes[index] = Plane::Full(Arc::new(values));
         Ok(())
     }
@@ -333,8 +465,10 @@ impl OD {
         self.planes[index] = Plane::NotHeld;
         Ok(())
     }
-    /// Set a single value of a matrix held in full. A measure held by destination has no
-    /// value for one origin alone: use [`OD::set_destination`], or give it in full.
+    /// Set a single value of a matrix held in full, hierarchically or coded. A measure held
+    /// by destination has no value for one origin alone: use [`OD::set_destination`], or
+    /// give it in full. In a hierarchical matrix the value is held exactly, apart from the
+    /// rest, which suits a few values and not a change throughout.
     pub fn set(&mut self, v: usize, o: usize, d: usize, m: usize, value: f64) -> Result<()> {
         let index = self.plane_index(v, m)?;
         let (no, nd) = (self.labels.origin_zones.len(), self.labels.destination_zones.len());
@@ -346,6 +480,8 @@ impl OD {
                 Arc::make_mut(values)[o * nd + d] = value;
                 Ok(())
             }
+            Plane::Hierarchical(matrix) => Arc::make_mut(matrix).set(o, d, value),
+            Plane::Coded(matrix) => Arc::make_mut(matrix).set(o, d, value),
             Plane::ByDestination(_) => Err(PamError::WrongKind(format!(
                 "'{}' by '{}' is held by destination, so one origin cannot be given a value of its own",
                 self.labels.vars[v], self.labels.mode[m]
@@ -353,7 +489,7 @@ impl OD {
             Plane::NotHeld => Err(self.not_held(v, m)),
         }
     }
-    /// Set the value of one destination from every origin, in either form.
+    /// Set the value of one destination from every origin, in any form.
     pub fn set_destination(&mut self, v: usize, d: usize, m: usize, value: f64) -> Result<()> {
         let index = self.plane_index(v, m)?;
         let (no, nd) = (self.labels.origin_zones.len(), self.labels.destination_zones.len());
@@ -372,16 +508,34 @@ impl OD {
                 Arc::make_mut(values)[d] = value;
                 Ok(())
             }
+            Plane::Hierarchical(matrix) => Arc::make_mut(matrix).set_column(d, value),
+            Plane::Coded(matrix) => Arc::make_mut(matrix).set_column(d, value),
             Plane::NotHeld => Err(self.not_held(v, m)),
         }
     }
-    /// The number of values held: origins by destinations for each matrix held in full, and
-    /// destinations for each held by destination.
+    /// The bytes held by the matrices: 8 for each value of a matrix held in full or by
+    /// destination, and what a hierarchical or coded matrix takes.
+    pub fn stored_bytes(&self) -> usize {
+        self.planes
+            .iter()
+            .map(|plane| match plane {
+                Plane::Full(values) | Plane::ByDestination(values) => values.len() * 8,
+                Plane::Hierarchical(matrix) => matrix.bytes(),
+                Plane::Coded(matrix) => matrix.bytes(),
+                Plane::NotHeld => 0,
+            })
+            .sum()
+    }
+    /// The memory held, counted in 64 bit values: origins by destinations for each matrix
+    /// held in full, destinations for each held by destination, and the bytes of a
+    /// hierarchical or coded matrix divided by 8, rounded up.
     pub fn stored_values(&self) -> usize {
         self.planes
             .iter()
             .map(|plane| match plane {
                 Plane::Full(values) | Plane::ByDestination(values) => values.len(),
+                Plane::Hierarchical(matrix) => matrix.bytes().div_ceil(8),
+                Plane::Coded(matrix) => matrix.bytes().div_ceil(8),
                 Plane::NotHeld => 0,
             })
             .sum()
@@ -540,6 +694,61 @@ mod tests {
         assert!(od.to_dense().is_err());
         od.unset(0, 1).unwrap();
         assert_eq!(od.form(0, 1).unwrap(), Form::NotHeld);
+    }
+
+    #[test]
+    fn hierarchical_and_coded_matrices_read_as_any_other() {
+        let (no, nd) = (150, 140);
+        let place = |i: usize, shift: f64| [(i % 13) as f64 * 3.0 + shift, (i / 13) as f64 * 2.0];
+        let origins: Vec<[f64; 2]> = (0..no).map(|i| place(i, 0.0)).collect();
+        let destinations: Vec<[f64; 2]> = (0..nd).map(|i| place(i, 0.5)).collect();
+        let mut time = Vec::new();
+        let mut near = Vec::new();
+        for a in &origins {
+            for b in &destinations {
+                let distance = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
+                time.push(3.0 + 1.5 * distance);
+                near.push(if distance <= 10.0 { 1.0 } else { 0.0 });
+            }
+        }
+        let mut od = OD::unfilled(labels(no, nd));
+        od.set_matrix(0, 0, time.clone()).unwrap();
+        od.set_hierarchical(0, 1, &time, &origins, &destinations, HierarchicalOptions::within(1e-3)).unwrap();
+        od.set_coded(1, 0, &near).unwrap();
+        assert_eq!((od.form(0, 1).unwrap(), od.form(1, 0).unwrap()), (Form::Hierarchical, Form::Coded));
+        assert!(od.stored_bytes() < 2 * no * nd * 8);
+        assert!(od.hierarchical_summary(0, 1).unwrap().bytes > 0 && od.hierarchical_summary(0, 0).is_err());
+        // the same answers as the matrix in full, within the tolerance; the coded one exactly
+        for o in [0, 7, no - 1] {
+            let (full, held) = (od.row(0, o, 0), od.row(0, o, 1));
+            assert!(full.iter().zip(held.iter()).all(|(a, b)| (a - b).abs() <= 1e-3));
+            assert_eq!(od.row(1, o, 0).as_ref(), &near[o * nd..(o + 1) * nd]);
+        }
+        for d in [0, 5, nd - 1] {
+            let (full, held) = (od.column(0, d, 0), od.column(0, d, 1));
+            assert!(full.iter().zip(&held).all(|(a, b)| (a - b).abs() <= 1e-3));
+            assert_eq!(od.to_destination("time", &format!("d{d}"), "bus").unwrap(), held);
+            assert_eq!(od.column(1, d, 0), (0..no).map(|o| near[o * nd + d]).collect::<Vec<f64>>());
+        }
+        assert!((od.get("time", "o3", "d9", "bus").unwrap() - time[3 * nd + 9]).abs() <= 1e-3);
+        let whole = od.matrix(0, 1).unwrap();
+        assert!(whole.iter().zip(&time).all(|(a, b)| (a - b).abs() <= 1e-3));
+        assert_eq!(od.matrix(1, 0).unwrap(), near);
+        // values given later, and a copy made before them
+        let copy = od.clone();
+        od.set(0, 2, 3, 1, 99.0).unwrap();
+        od.set_destination(0, 4, 1, -1.0).unwrap();
+        od.set(1, 2, 3, 0, 5.0).unwrap();
+        od.set_destination(1, 4, 0, 6.0).unwrap();
+        assert_eq!((od.at(0, 2, 3, 1), od.at(0, 9, 4, 1)), (99.0, -1.0));
+        assert_eq!((od.at(1, 2, 3, 0), od.at(1, 9, 4, 0)), (5.0, 6.0));
+        assert!((copy.at(0, 2, 3, 1) - time[2 * nd + 3]).abs() <= 1e-3 && copy.at(1, 2, 3, 0) == near[2 * nd + 3]);
+        assert!(od.by_destination(0, 1).is_err() && od.by_destination(1, 0).is_err());
+        // refused: the wrong number of values or points, and too many different values
+        let loose = HierarchicalOptions::within(1.0);
+        assert!(od.set_hierarchical(0, 1, &time[1..], &origins, &destinations, loose).is_err());
+        assert!(od.set_hierarchical(0, 1, &time, &origins[1..], &destinations, loose).is_err());
+        assert!(od.set_coded(1, 0, &near[1..]).is_err());
     }
 
     #[test]

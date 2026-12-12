@@ -972,16 +972,34 @@ fn subscript<'a>(obj: Val<'a>, idx: Vec<Val<'a>>, ctx: &Context<'a>) -> Result<V
                 .collect();
             let out_shape: Vec<usize> =
                 sels.iter().enumerate().filter(|(_, s)| matches!(s, Sel::All)).map(|(d, _)| shape[d]).collect();
-            let mut data = Vec::new();
-            for v in &ranges[0] {
-                for o in &ranges[1] {
-                    for d in &ranges[2] {
-                        for m in &ranges[3] {
-                            data.push(od.at(*v, *o, *d, *m));
+            // a row or a column is read whole, which matters for a matrix whose rows are worked out
+            let data = match (&sels[0], &sels[1], &sels[2], &sels[3]) {
+                (Sel::One(v), Sel::One(o), Sel::All, Sel::One(m)) => od.row(*v, *o, *m).into_owned(),
+                (Sel::One(v), Sel::All, Sel::One(d), Sel::One(m)) => od.column(*v, *d, *m),
+                (Sel::One(v), Sel::One(o), Sel::All, Sel::All) => {
+                    let rows: Vec<_> = (0..shape[3]).map(|m| od.row(*v, *o, m)).collect();
+                    let mut data = Vec::with_capacity(shape[2] * shape[3]);
+                    for d in 0..shape[2] {
+                        for row in &rows {
+                            data.push(row[d]);
                         }
                     }
+                    data
                 }
-            }
+                _ => {
+                    let mut data = Vec::new();
+                    for v in &ranges[0] {
+                        for o in &ranges[1] {
+                            for d in &ranges[2] {
+                                for m in &ranges[3] {
+                                    data.push(od.at(*v, *o, *d, *m));
+                                }
+                            }
+                        }
+                    }
+                    data
+                }
+            };
             match out_shape.len() {
                 0 => Ok(Val::Num(data[0])),
                 1 | 2 => Ok(Val::Arr(Arr { shape: out_shape, data })),

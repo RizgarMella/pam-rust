@@ -120,6 +120,78 @@ def test_travel_data_is_held_as_given():
         except ValueError as e:
             assert "total" in str(e)
 
+def test_hierarchical_and_coded_travel_data():
+    import math
+    n = 120
+    names = [f"z{i}" for i in range(n)]
+    where = [((i % 12) * 2.0, (i // 12) * 3.0) for i in range(n)]
+    distance = [math.dist(a, b) for a in where for b in where]
+    time = [4 + 1.2 * d for d in distance]
+    near = [1.0 if d <= 6 else 0.0 for d in distance]
+    points = doubles([c for p in where for c in p])
+    od = pam.OD(["time", "near"], names, names, ["car", "bus"])
+    od.set_matrix("time", "car", doubles(time))
+    od.set_hierarchical("time", "bus", doubles(time), 1e-4, points, leaf=16)
+    od.set_coded("near", "car", doubles(near))
+    assert [od.form("time", "bus"), od.form("near", "car")] == ["hierarchical", "coded"]
+    summary = od.hierarchical_summary("time", "bus")
+    assert summary["tolerance"] == 1e-4 and summary["blocks"] > 1 and summary["bytes"] < n * n * 8
+    assert od.stored_bytes < n * n * 8 * 2
+    held = from_doubles(od.matrix("time", "bus"))
+    assert max(abs(a - b) for a, b in zip(held, time)) <= 1e-4
+    assert from_doubles(od.matrix("near", "car")) == near
+    assert from_doubles(od.row("time", "z7", "bus")) == held[7 * n:8 * n]
+    assert from_doubles(od.column("time", "z7", "bus")) == held[7::n]
+    assert od.get("near", "z0", "z1", "car") == 1.0
+    od.set("time", "z1", "z2", "bus", 50.0)
+    od.set_destination("near", "z3", "car", 2.0)
+    assert od.get("time", "z1", "z2", "bus") == 50.0 and od.get("near", "z9", "z3", "car") == 2.0
+    for refused in (lambda: od.set_hierarchical("time", "bus", doubles(time), -1.0, points),
+                    lambda: od.set_hierarchical("time", "bus", doubles(time), 0.1, points[8:]),
+                    lambda: od.by_destination("time", "bus")):
+        try:
+            refused()
+            raise AssertionError("should raise")
+        except ValueError:
+            pass
+
+    # the choice model gives the same answers on the hierarchical form as on the matrix in full
+    trips = {"pid": [], "hid": [], "seq": [], "hzone": [], "ozone": [], "dzone": [], "purp": [], "mode": [],
+             "tst": [], "tet": [], "freq": []}
+    for person in range(30):
+        home, work = names[(person * 7) % n], names[(person * 11 + 5) % n]
+        for seq, (o, d, purpose, start) in enumerate(((home, work, "work", 480), (work, home, "home", 1020))):
+            for key, value in (("pid", person), ("hid", person), ("seq", seq), ("hzone", home), ("ozone", o),
+                               ("dzone", d), ("purp", purpose), ("mode", "car"), ("tst", start), ("tet", start + 30),
+                               ("freq", 1)):
+                trips[key].append(value)
+    utility = "-0.05 * od.time(from: person.home.area)"
+
+    def run(tolerance):
+        population = pam.Population.from_tables(trips)
+        travel = pam.OD(["time"], names, names, ["car", "bus"])
+        for mode, factor in (("car", 1.0), ("bus", 1.4)):
+            values = doubles([factor * t for t in time])
+            if tolerance is None:
+                travel.set_matrix("time", mode, values)
+            else:
+                travel.set_hierarchical("time", mode, values, tolerance, points, leaf=16)
+        model = pam.ChoiceMNL(population, travel)
+        model.configure(utility, 'activity.type == "work"')
+        model.set_seed(3)
+        model.apply(population)
+        count, utilities = model.utilities(population)
+        return model.selections(population), from_doubles(utilities), from_doubles(model.expected_totals(population))
+
+    full = run(None)
+    exact = run(0.0)
+    assert exact[0] == full[0] and exact[1] == full[1]
+    for tolerance in (1e-6, 1e-2):
+        held = run(tolerance)
+        assert max(abs(a - b) for a, b in zip(held[1], full[1])) <= 0.05 * 1.4 * tolerance + 1e-12
+        assert max(abs(a - b) for a, b in zip(held[2], full[2])) <= 30 * tolerance
+    assert run(1e-6)[0] == full[0]
+
 def diary():
     return {"pid": [1, 1, 2, 2], "hid": [1, 1, 2, 2], "seq": [0, 1, 0, 1],
             "hzone": ["a", "a", "b", "b"], "ozone": ["a", "b", "b", "a"], "dzone": ["b", "a", "a", "b"],

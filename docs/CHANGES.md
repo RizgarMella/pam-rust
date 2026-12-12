@@ -395,7 +395,88 @@ model run once it is, and columns read, written and refused. The Python package 
 on every change (`python` job in `.github/workflows/ci.yml`); before, it
 was built only for a release.
 
-## 9. Considered and left as they are
+## 9. Version 0.8: matrices held in less memory
+
+A dataset of travel data for a few thousand zones is tens of matrices of
+tens of millions of values each, and until now a matrix given in full took
+8 bytes for every origin and destination. Version 0.8 adds two forms that
+take less, for the caller to choose matrix by matrix. A matrix in full is
+still the default and nothing changes for it.
+
+### Hierarchical matrices
+
+`planner/matrix.rs`, `Hierarchical`, reached through `OD::set_hierarchical`.
+For a matrix that varies smoothly between places. The caller gives the
+matrix in full, a point for each origin and destination, and a tolerance:
+the most any value read back may differ from the value given.
+
+- The origins are split in two by where they are, again and again, into a
+  tree of groups, and so are the destinations.
+- The block of the matrix between two groups that are well apart is held
+  low rank: as the product of two thin matrices. It is built by cross
+  approximation with full pivoting, which takes out the row and column of
+  the largest remaining error until no value is off by more than the
+  tolerance.
+- Blocks between groups that are not well apart are split further. A block
+  that is not smaller low rank is split too, down to the smallest groups,
+  where it is held in full.
+- Blocks are held in 32-bit numbers where the tolerance still holds after
+  rounding to them, and in 64-bit where it does not. The check is made on
+  every block against the values given, so the tolerance is a limit on
+  every value and not an average.
+- A tolerance of zero holds every value exactly.
+- Values given afterwards (`OD::set`, `OD::set_destination`) are held
+  exactly, apart from the blocks. That suits a few values. A matrix that
+  is changed throughout, such as one updated on every pass of a
+  calibration, is better held in full.
+
+What it saves depends on the matrix and the tolerance. Measured beforehand
+on eight made-up matrices over 6,856 zones (research runs
+`matrix-structure-20261212-114135` and `-120007`, an earlier form of the
+same method with 64-bit numbers and a tolerance on the root mean square):
+time over a road-like network was 14 times smaller at an error of 0.1% and
+4 times smaller at 0.0001%; a time with 1% noise in it was not smaller at
+all below the noise. Global low rank and a tree without the test for
+"well apart" were measured too and did worse at tight tolerances. The
+figures for this implementation on real matrices are still to be measured.
+
+### Coded matrices
+
+`planner/matrix.rs`, `Coded`, reached through `OD::set_coded`. For a matrix
+with few different values: the list of values, and for each origin and
+destination a position in the list in 1, 2, 4, 8 or 16 bits. Exact. More
+than 65,536 different values are refused. A yes-or-no matrix takes one
+bit a value, 64 times less than in full.
+
+### One way of reading, whatever the form
+
+- `OD::row` now returns the values held where the matrix is in full or by
+  destination, and a new list where the row has to be worked out
+  (`Cow<[f64]>`, where it returned `&[f64]`). Code that indexes or iterates
+  the row is unchanged.
+- `OD::column` is new: the values from every origin to one destination.
+- A formula that reads a whole row or column (`od.time(from: ...)`,
+  `od.time(to: ...)`) reads it in one piece, where it read value by value.
+- `OD::stored_bytes` is new. `OD::stored_values` counts a hierarchical or
+  coded matrix as its bytes divided by 8.
+- `Form` has two more values, `Hierarchical` and `Coded`.
+
+Python: `OD.set_hierarchical`, `OD.set_coded`, `OD.hierarchical_summary`,
+`OD.stored_bytes`; `OD.form` also answers "hierarchical" and "coded".
+
+### Checked
+
+Unit tests in `planner/matrix.rs`: a smooth matrix, a matrix of noise, a
+tolerance of zero, an empty and a single-value matrix, each read by value,
+by row and by column and compared with the values given; values given
+afterwards; coded matrices that grow their list. In `planner/od.rs`: the
+two forms read through `OD` against the same matrix in full. In
+`python/tests/test_pam_rust.py`: the choice model on hierarchical travel
+data gives the same choices and utilities as on the matrix in full at a
+tolerance of zero, and utilities and expected totals within the bound the
+tolerance implies at 0.000001 and 0.01.
+
+## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a
   particular centring rule. `tabled` centres differently, so swapping

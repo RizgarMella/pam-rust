@@ -70,6 +70,11 @@ od = pam.OD(["time", "price"], zones, zones, ["car", "bus"])    # nothing held y
 for mode in ("car", "bus"):
     od.set_matrix("time", mode, times[mode].tobytes())          # in full: origins by destinations
     od.set_by_destination("price", mode, price[mode].tobytes()) # one value for each destination
+# in less memory, for a matrix that varies smoothly between places: every value read back is
+# within the tolerance (here 0.01 of a minute) of the one given; xy is an x and a y for each zone
+od.set_hierarchical("time", "car", times["car"].tobytes(), 0.01, xy.tobytes())
+od.set_coded("price", "bus", bands.tobytes())                   # exact, for few different values
+print(od.hierarchical_summary("time", "car"), od.stored_bytes)
 
 model = pam.ChoiceMNL(population, od, zone_names=zones, zones={"jobs": jobs})
 model.configure("-0.05 * od.time(from: person.home.area) + od.price(from: person.home.area)"
