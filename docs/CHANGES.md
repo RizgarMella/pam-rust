@@ -541,7 +541,8 @@ what a population is like:
 - a column whose rows all hold the same value holds only that value;
 - a time of day is held in whole seconds while every time is one;
 - a leg starts and ends where the activities either side of it are, so its
-  ends are held only where they are not those;
+  ends are held only where they are not those, and then as columns of
+  their own;
 - points are held only once one has been given.
 
 Nothing is lost. A household asked for is made from the columns as the

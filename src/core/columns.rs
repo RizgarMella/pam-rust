@@ -632,9 +632,12 @@ struct LegRows {
     end: Times,
     freq: Coded<Key>,
     distance: Reals,
-    /// Where a leg starts and ends, for the legs that do not start and end where the
-    /// activities either side of them are.
-    ends: HashMap<u32, Box<(Location, Location)>>,
+    /// 1 for a leg that does not start and end where the activities either side of it are:
+    /// where it does is then in `from` and `to`. In the rows of the other legs they hold
+    /// nothing, so points take no room for them until some leg has one of its own.
+    apart: Codes,
+    from: Places,
+    to: Places,
 }
 
 impl LegRows {
@@ -667,10 +670,20 @@ impl LegRows {
         self.freq.keep(at, Looked::of_num(leg.freq));
         self.distance.put(at, leg.recorded_distance);
     }
+    /// Put where a leg starts and ends in a row, or in a new row at the end: nothing, for a
+    /// leg that starts and ends where the activities either side of it are.
+    fn put_ends(&mut self, at: Option<usize>, ends: Option<(&Location, &Location)>) {
+        let nowhere = Location::default();
+        self.apart.put(at, ends.is_some() as u32);
+        let (from, to) = ends.unwrap_or((&nowhere, &nowhere));
+        self.from.put(at, from);
+        self.to.put(at, to);
+    }
+    /// Where a leg starts and ends, if that is not where the activities either side of it are.
+    fn ends(&self, row: usize) -> Option<(Location, Location)> {
+        (self.apart.get(row) == 1).then(|| (self.from.get(row), self.to.get(row)))
+    }
     fn bytes(&self) -> usize {
-        // a map keeps a byte beside each entry it has room for
-        let ends = self.ends.capacity() * (size_of::<(u32, Box<(Location, Location)>)>() + 1)
-            + self.ends.len() * size_of::<(Location, Location)>();
         self.seq.held()
             + self.purp.bytes()
             + self.mode.bytes()
@@ -678,7 +691,9 @@ impl LegRows {
             + self.end.bytes()
             + self.freq.held()
             + self.distance.bytes()
-            + ends
+            + self.apart.bytes()
+            + self.from.bytes()
+            + self.to.bytes()
     }
 }
 
@@ -963,17 +978,13 @@ impl Columns {
                     activity_row = activity_row.map(|row| row + 1);
                 }
                 PlanComponent::Leg(leg) => {
-                    let row = leg_row.unwrap_or(self.legs.rows()) as u32;
                     self.legs.put(leg_row, leg);
-                    leg_row = leg_row.map(|row| row + 1);
                     // where it starts and ends is held only if the activities either side are elsewhere
                     let before = i.checked_sub(1).and_then(|j| day[j].as_activity()).map_or(&nowhere, |a| &a.location);
                     let after = day.get(i + 1).and_then(|next| next.as_activity()).map_or(&nowhere, |a| &a.location);
-                    if same(&leg.start_location, before) && same(&leg.end_location, after) {
-                        self.legs.ends.remove(&row);
-                    } else {
-                        self.legs.ends.insert(row, Box::new((leg.start_location.clone(), leg.end_location.clone())));
-                    }
+                    let apart = !(same(&leg.start_location, before) && same(&leg.end_location, after));
+                    self.legs.put_ends(leg_row, apart.then_some((&leg.start_location, &leg.end_location)));
+                    leg_row = leg_row.map(|row| row + 1);
                 }
             }
         }
@@ -1030,8 +1041,8 @@ impl Columns {
         // a leg starts and ends where the activities either side of it are, unless it is held apart
         for i in 0..n_legs {
             let at = 2 * i + 1;
-            let (start, end) = match self.legs.ends.get(&((legs.0 + i) as u32)) {
-                Some(ends) => (ends.0.clone(), ends.1.clone()),
+            let (start, end) = match self.legs.ends(legs.0 + i) {
+                Some(ends) => ends,
                 None => {
                     let place = |part: Option<&PlanComponent>| {
                         part.and_then(|part| part.as_activity()).map(|a| a.location.clone()).unwrap_or_default()
@@ -1123,10 +1134,6 @@ impl Households for Columns {
     fn each_mut(&mut self, f: &mut dyn FnMut(usize, &mut Household) -> Result<()>) -> Result<()> {
         for position in 0..self.count() {
             self.change(position, &mut |household: &mut Household| -> Result<()> { f(position, household) })?;
-        }
-        // legs whose ends were held apart, and are no longer, leave room behind them
-        if self.legs.ends.len() * 4 < self.legs.ends.capacity() {
-            self.legs.ends.shrink_to_fit();
         }
         Ok(())
     }
@@ -1228,6 +1235,8 @@ mod tests {
                     for leg in person.legs_mut() {
                         leg.mode = Some(Sym::new("hovercraft"));
                         leg.recorded_distance = Some(1.5);
+                        // an end of its own, which is not where the activity after it is
+                        leg.end_location.loc = Some(Point::new(0.25, position as f64));
                     }
                 }
                 Ok(())
