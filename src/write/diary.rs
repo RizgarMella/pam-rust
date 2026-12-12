@@ -108,10 +108,7 @@ enum Which {
 const TABLES: [(&str, &str); 4] = [("households", "hid"), ("people", "pid"), ("legs", ""), ("activities", "")];
 
 /// Every row of the four tables, a household at a time: the table, the row and its geometry.
-fn rows(
-    population: &Population,
-    mut row: impl FnMut(Which, Record, Option<RowGeometry>) -> Result<()>,
-) -> Result<()> {
+fn rows(population: &Population, mut row: impl FnMut(Which, Record, Option<RowGeometry>) -> Result<()>) -> Result<()> {
     for hh in population.households.values() {
         let location = hh.location();
         let hid_cell = id_cell(hh.hid_attribute.as_ref(), &hh.hid);
@@ -431,8 +428,9 @@ mod tests {
     }
 
     /// The files of both ways of writing are the same, byte for byte. Returns how many.
-    fn same_files(population: &Population, crs: Option<&str>, to_crs: Option<&str>, geojson: bool) -> usize {
-        let (whole, streamed) = (scratch("whole"), scratch("streamed"));
+    /// `test` names the folders, which no other test may share: tests run side by side.
+    fn same_files(test: &str, population: &Population, crs: Option<&str>, to_crs: Option<&str>, geojson: bool) -> usize {
+        let (whole, streamed) = (scratch(&format!("{test}-whole")), scratch(&format!("{test}-streamed")));
         from_whole_tables(population, &whole, crs, to_crs, geojson.then_some(GeoFormat::GeoJson)).unwrap();
         a_row_at_a_time(population, &streamed, crs, to_crs, geojson).unwrap();
         let names = files(&whole);
@@ -464,10 +462,10 @@ mod tests {
         ];
         let mut compared = 0;
         for population in &populations {
-            compared += same_files(population, Some("EPSG:27700"), Some("EPSG:4326"), true);
-            compared += same_files(population, Some("EPSG:27700"), None, true);
-            compared += same_files(population, None, None, true);
-            assert_eq!(same_files(population, None, None, false), 4);
+            compared += same_files("three", population, Some("EPSG:27700"), Some("EPSG:4326"), true);
+            compared += same_files("three", population, Some("EPSG:27700"), None, true);
+            compared += same_files("three", population, None, None, true);
+            assert_eq!(same_files("three", population, None, None, false), 4);
         }
         // the located plans have a geometry in every table: eight files each time
         assert!(compared >= 3 * 8 + 6 * 4, "{compared}");
@@ -476,6 +474,6 @@ mod tests {
     /// A population with nobody in it still writes its four files.
     #[test]
     fn an_empty_population_writes_the_same_files() {
-        assert_eq!(same_files(&Population::new(), None, None, true), 4);
+        assert_eq!(same_files("empty", &Population::new(), None, None, true), 4);
     }
 }
