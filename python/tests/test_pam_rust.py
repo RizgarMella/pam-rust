@@ -265,6 +265,9 @@ def test_population_from_tables_in_parts():
                          ("legs", ["person", "mode", "purpose", "from_zone", "to_zone", "start", "end"])):
         for name in names:
             assert column(built, table, name) == column(whole, table, name), (table, name)
+    held = built.held()                                        # an account of the bytes held
+    assert held["total"] == sum(held[k] for k in ("households", "people", "attributes", "plans", "text")) > 0
+    assert held["plans"] >= 10 * held["activity_or_leg"] and held["text"] == whole.held()["text"]
     try:
         built.add_tables(rows(diary(), 2))                     # a household that is already there
         raise AssertionError("a household was added twice")

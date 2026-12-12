@@ -154,6 +154,10 @@ impl<'a> Iterator for StrMapIter<'a> {
 }
 
 impl StrMap {
+    /// The bytes the map holds outside itself.
+    pub fn stored_bytes(&self) -> usize {
+        self.data.as_ref().map_or(0, |data| data.len())
+    }
     /// An empty map.
     pub fn new() -> StrMap {
         StrMap::default()

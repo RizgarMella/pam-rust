@@ -11,7 +11,7 @@ mod travel;
 
 pub use household::Household;
 pub use person::{Person, attributes_repr};
-pub use population::Population;
+pub use population::{Held, Population};
 pub use travel::{DISTANCE_BINS, DISTANCE_LABELS, DURATION_BINS, DURATION_LABELS, TravelRecord, cut};
 
 use crate::error::Result;

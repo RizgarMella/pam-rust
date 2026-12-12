@@ -135,7 +135,27 @@ pub struct Attributes {
     items: Vec<(Sym, Value)>,
 }
 
+impl Value {
+    /// The bytes a value holds outside itself: its text, or its mapping.
+    pub fn stored_bytes(&self) -> usize {
+        match self {
+            Value::Str(text) => text.capacity(),
+            Value::Map(map) => {
+                let texts: usize = map.iter().map(|(key, value)| key.capacity() + value.capacity()).sum();
+                std::mem::size_of::<IndexMap<String, String>>() + map.capacity() * 64 + texts
+            }
+            _ => 0,
+        }
+    }
+}
+
 impl Attributes {
+    /// The bytes the attributes hold outside themselves: a name and a value each, and
+    /// the text of any value that is text.
+    pub fn stored_bytes(&self) -> usize {
+        let values: usize = self.items.iter().map(|(_, value)| value.stored_bytes()).sum();
+        self.items.capacity() * std::mem::size_of::<(Sym, Value)>() + values
+    }
     /// No attributes.
     pub fn new() -> Attributes {
         Attributes::default()

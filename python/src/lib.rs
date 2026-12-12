@@ -573,6 +573,26 @@ impl Population {
             .map_err(err)?;
         self.inner.append(more).map_err(err)
     }
+    /// The bytes the population holds, by what holds them: `households`, `people`,
+    /// `attributes` (a name and a value each), `plans` (activities and legs), `text` (ids
+    /// and attribute values that are text) and `total`; and the bytes one `person`,
+    /// one `activity_or_leg` and one `attribute` takes. An account made by adding up
+    /// sizes, which leaves out what the allocator adds around each piece.
+    fn held(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
+        use std::mem::size_of;
+        let held = self.inner.held();
+        let out = PyDict::new(py);
+        out.set_item("households", held.households)?;
+        out.set_item("people", held.people)?;
+        out.set_item("attributes", held.attributes)?;
+        out.set_item("plans", held.plans)?;
+        out.set_item("text", held.text)?;
+        out.set_item("total", held.total())?;
+        out.set_item("person", size_of::<pam::core::Person>())?;
+        out.set_item("activity_or_leg", size_of::<pam::activity::PlanComponent>())?;
+        out.set_item("attribute", size_of::<(pam::sym::Sym, pam::value::Value)>())?;
+        Ok(out.unbind())
+    }
     /// The number of rows of the three tables: (people, activities, legs).
     fn sizes(&self) -> (usize, usize, usize) {
         tables::sizes(&self.inner)
