@@ -149,9 +149,8 @@ impl Tree {
         nodes.push(Node { start, end, low, high, kids: None });
         if end - start > leaf {
             let axis = if high[0] - low[0] >= high[1] - low[1] { 0 } else { 1 };
-            order[start..end].sort_by(|a, b| {
-                points[*a as usize][axis].total_cmp(&points[*b as usize][axis]).then(a.cmp(b))
-            });
+            order[start..end]
+                .sort_by(|a, b| points[*a as usize][axis].total_cmp(&points[*b as usize][axis]).then(a.cmp(b)));
             let half = start + (end - start) / 2;
             let left = Tree::split(points, order, start, half, leaf, nodes);
             let right = Tree::split(points, order, half, end, leaf, nodes);
