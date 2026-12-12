@@ -374,10 +374,15 @@ def test_population_held_as_columns():
             population.write(os.path.join(folder, name + ".xml"))
         names = sorted(os.listdir(os.path.join(folder, "objects")))
         assert names == sorted(os.listdir(os.path.join(folder, "columns"))) and len(names) == 4
-        for name in names + ["../objects.xml"]:
+        for name in names:
             with open(os.path.join(folder, "objects", name), "rb") as a:
-                with open(os.path.join(folder, "columns", name.replace("objects", "columns")), "rb") as b:
+                with open(os.path.join(folder, "columns", name), "rb") as b:
                     assert a.read() == b.read(), name
+        plans = []                                             # the plans but for the line that says when they were written
+        for name in ("objects.xml", "columns.xml"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                plans.append([line for line in f if "Created " not in line])
+        assert plans[0] == plans[1] and len(plans[0]) > 20
 
     def rows(table, hid):
         keep = [i for i, h in enumerate(table["hid"]) if h == hid]
