@@ -1,4 +1,5 @@
 //! Planner: location and mode choice, plan clustering and population synthesis.
+pub(crate) mod bytes;
 pub mod choice_location;
 pub mod clustering;
 pub mod encoder;

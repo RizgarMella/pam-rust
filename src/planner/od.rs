@@ -38,10 +38,29 @@
 //!
 //! A copy of a dataset shares its matrices with the original until one of
 //! them is written to, so handing a dataset to a model does not double it.
+//!
+//! # Kept in a file
+//!
+//! [`OD::save`] writes a dataset as it is held and [`OD::load`] reads it
+//! back: the same names, every matrix in the form it was given in, and the
+//! same values to the last bit. Nothing is built again on reading, so data
+//! that takes minutes to prepare (a hierarchical matrix is worked out from
+//! the matrix in full) is prepared once and then read in about the time it
+//! takes to read the bytes. A file carries a line of text, given when it is
+//! saved, to say what it was made from; [`OD::built_from`] reads that line
+//! alone, so that a run can check a file is the one it expects before using
+//! it.
 use crate::error::{PamError, Result};
+use crate::planner::bytes;
 use crate::planner::matrix::{Coded, Hierarchical, HierarchicalOptions, HierarchicalSummary, Point};
 use std::borrow::Cow;
+use std::fs::File;
+use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::path::Path;
 use std::sync::Arc;
+
+/// The first bytes of a file written by [`OD::save`]; the last is the version of the layout.
+const FILE_MARK: &[u8; 8] = b"pam-od\0\x01";
 
 /// Labels of the four OD dimensions.
 #[derive(Debug, Clone, PartialEq)]
@@ -513,6 +532,128 @@ impl OD {
             Plane::NotHeld => Err(self.not_held(v, m)),
         }
     }
+    /// Write the dataset as it is held to a file, with a line of text to say what it was
+    /// made from (the inputs, their dates, the settings: whatever a later run should be
+    /// able to check). See [the module](self#kept-in-a-file).
+    pub fn save(&self, path: impl AsRef<Path>, built_from: &str) -> Result<()> {
+        let path = path.as_ref();
+        let failed = |e: io::Error| PamError::Io(format!("{}: {e}", path.display()));
+        let mut w = BufWriter::new(File::create(path).map_err(failed)?);
+        self.write(&mut w, built_from).and_then(|_| w.flush()).map_err(failed)
+    }
+    fn write<W: Write>(&self, w: &mut W, built_from: &str) -> io::Result<()> {
+        w.write_all(FILE_MARK)?;
+        bytes::put_text(w, built_from)?;
+        let labels = &self.labels;
+        for names in [&labels.vars, &labels.origin_zones, &labels.destination_zones, &labels.mode] {
+            bytes::put_len(w, names.len())?;
+            for name in names {
+                bytes::put_text(w, name)?;
+            }
+        }
+        for plane in &self.planes {
+            match plane {
+                Plane::NotHeld => bytes::put_u8(w, 0)?,
+                Plane::Full(values) => {
+                    bytes::put_u8(w, 1)?;
+                    bytes::put_f64s(w, values)?;
+                }
+                Plane::ByDestination(values) => {
+                    bytes::put_u8(w, 2)?;
+                    bytes::put_f64s(w, values)?;
+                }
+                Plane::Hierarchical(matrix) => {
+                    bytes::put_u8(w, 3)?;
+                    matrix.write(w)?;
+                }
+                Plane::Coded(matrix) => {
+                    bytes::put_u8(w, 4)?;
+                    matrix.write(w)?;
+                }
+            }
+        }
+        Ok(())
+    }
+    /// The start of a file written by [`OD::save`]: the line of text and the names.
+    fn read_start<R: Read>(r: &mut R) -> io::Result<(String, Labels)> {
+        let mut mark = [0u8; 8];
+        r.read_exact(&mut mark)?;
+        if mark[..7] != FILE_MARK[..7] {
+            return Err(bytes::bad("this is not a file of travel data written by pam"));
+        }
+        if mark[7] != FILE_MARK[7] {
+            return Err(bytes::bad("this file of travel data was written by a later version of pam"));
+        }
+        let built_from = bytes::get_text(r)?;
+        let mut names = Vec::new();
+        for _ in 0..4 {
+            let mut list = Vec::new();
+            for _ in 0..bytes::get_len(r)? {
+                list.push(bytes::get_text(r)?);
+            }
+            names.push(list);
+        }
+        let mode = names.pop().unwrap_or_default();
+        let destination_zones = names.pop().unwrap_or_default();
+        let origin_zones = names.pop().unwrap_or_default();
+        let vars = names.pop().unwrap_or_default();
+        Ok((built_from, Labels { vars, origin_zones, destination_zones, mode }))
+    }
+    fn read<R: Read>(r: &mut R) -> io::Result<(OD, String)> {
+        let unfit = || bytes::bad("a matrix is not the size of the names it is for");
+        let (built_from, labels) = OD::read_start(r)?;
+        let (no, nd) = (labels.origin_zones.len(), labels.destination_zones.len());
+        let mut planes = Vec::new();
+        for _ in 0..labels.vars.len() * labels.mode.len() {
+            planes.push(match bytes::get_u8(r)? {
+                0 => Plane::NotHeld,
+                1 => {
+                    let values = bytes::get_f64s(r)?;
+                    if values.len() != no * nd {
+                        return Err(unfit());
+                    }
+                    Plane::Full(Arc::new(values))
+                }
+                2 => {
+                    let values = bytes::get_f64s(r)?;
+                    if values.len() != nd {
+                        return Err(unfit());
+                    }
+                    Plane::ByDestination(Arc::new(values))
+                }
+                3 => {
+                    let matrix = Hierarchical::read(r)?;
+                    if (matrix.height(), matrix.width()) != (no, nd) {
+                        return Err(unfit());
+                    }
+                    Plane::Hierarchical(Arc::new(matrix))
+                }
+                4 => {
+                    let matrix = Coded::read(r)?;
+                    if (matrix.height(), matrix.width()) != (no, nd) {
+                        return Err(unfit());
+                    }
+                    Plane::Coded(Arc::new(matrix))
+                }
+                _ => return Err(bytes::bad("a matrix is in a form this version of pam does not know")),
+            });
+        }
+        Ok((OD { planes, labels }, built_from))
+    }
+    /// Read a dataset written by [`OD::save`], and the line of text it was saved with.
+    pub fn load(path: impl AsRef<Path>) -> Result<(OD, String)> {
+        let path = path.as_ref();
+        let failed = |e: io::Error| PamError::Io(format!("{}: {e}", path.display()));
+        OD::read(&mut BufReader::new(File::open(path).map_err(failed)?)).map_err(failed)
+    }
+    /// The line of text a file written by [`OD::save`] was saved with, without reading
+    /// the data.
+    pub fn built_from(path: impl AsRef<Path>) -> Result<String> {
+        let path = path.as_ref();
+        let failed = |e: io::Error| PamError::Io(format!("{}: {e}", path.display()));
+        let start = OD::read_start(&mut BufReader::new(File::open(path).map_err(failed)?)).map_err(failed)?;
+        Ok(start.0)
+    }
     /// The bytes held by the matrices: 8 for each value of a matrix held in full or by
     /// destination, and what a hierarchical or coded matrix takes.
     pub fn stored_bytes(&self) -> usize {
@@ -749,6 +890,65 @@ mod tests {
         assert!(od.set_hierarchical(0, 1, &time[1..], &origins, &destinations, loose).is_err());
         assert!(od.set_hierarchical(0, 1, &time, &origins[1..], &destinations, loose).is_err());
         assert!(od.set_coded(1, 0, &near[1..]).is_err());
+    }
+
+    #[test]
+    fn a_dataset_saved_is_the_same_when_loaded() {
+        let (no, nd) = (150, 140);
+        let place = |i: usize, shift: f64| [(i % 13) as f64 * 3.0 + shift, (i / 13) as f64 * 2.0];
+        let origins: Vec<[f64; 2]> = (0..no).map(|i| place(i, 0.0)).collect();
+        let destinations: Vec<[f64; 2]> = (0..nd).map(|i| place(i, 0.5)).collect();
+        let mut time = Vec::new();
+        let mut near = Vec::new();
+        for a in &origins {
+            for b in &destinations {
+                let distance = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
+                time.push(3.0 + 1.5 * distance);
+                near.push(if distance <= 10.0 { 1.0 } else { 0.0 });
+            }
+        }
+        // every form, one matrix not given, and values changed after the matrices were built
+        let mut od = OD::unfilled(labels(no, nd));
+        od.set_matrix(0, 0, time.clone()).unwrap();
+        od.set_hierarchical(0, 1, &time, &origins, &destinations, HierarchicalOptions::within(1e-3)).unwrap();
+        od.set_coded(1, 0, &near).unwrap();
+        od.set(0, 2, 3, 1, 99.0).unwrap();
+        od.set_destination(0, 4, 1, -1.0).unwrap();
+        od.set(1, 2, 3, 0, 5.0).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("travel.pamod");
+        od.save(&path, "skims of 2026, within 0.001").unwrap();
+        assert_eq!(OD::built_from(&path).unwrap(), "skims of 2026, within 0.001");
+        let (loaded, built_from) = OD::load(&path).unwrap();
+        assert_eq!(built_from, "skims of 2026, within 0.001");
+        assert_eq!(loaded.labels, od.labels);
+        assert_eq!(loaded.stored_bytes(), od.stored_bytes());
+        for (v, m) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            assert_eq!(loaded.form(v, m).unwrap(), od.form(v, m).unwrap());
+            if od.form(v, m).unwrap() != Form::NotHeld {
+                assert_eq!(loaded.matrix(v, m).unwrap(), od.matrix(v, m).unwrap());
+                assert_eq!(loaded.column(v, 4, m), od.column(v, 4, m));
+            }
+        }
+        assert_eq!((loaded.at(0, 2, 3, 1), loaded.at(0, 9, 4, 1), loaded.at(1, 2, 3, 0)), (99.0, -1.0, 5.0));
+        // one held by destination, and saved again: the same bytes
+        let mut small = OD::unfilled(labels(2, 3));
+        small.set_by_destination(1, 1, vec![1.0, 2.0, 3.0]).unwrap();
+        let (first, second) = (folder.path().join("a.pamod"), folder.path().join("b.pamod"));
+        small.save(&first, "").unwrap();
+        let (again, _) = OD::load(&first).unwrap();
+        assert_eq!(again.by_destination(1, 1).unwrap(), &[1.0, 2.0, 3.0]);
+        again.save(&second, "").unwrap();
+        assert_eq!(std::fs::read(&first).unwrap(), std::fs::read(&second).unwrap());
+        // refused: a file cut short, a file that is something else, and no file
+        let bytes = std::fs::read(&path).unwrap();
+        for cut in [4, 40, bytes.len() / 2, bytes.len() - 1] {
+            std::fs::write(&second, &bytes[..cut]).unwrap();
+            assert!(OD::load(&second).is_err(), "cut at {cut}");
+        }
+        std::fs::write(&second, b"not travel data at all").unwrap();
+        assert!(matches!(OD::load(&second), Err(PamError::Io(m)) if m.contains("not a file of travel data")));
+        assert!(OD::load(folder.path().join("missing.pamod")).is_err());
     }
 
     #[test]

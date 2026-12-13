@@ -163,6 +163,26 @@ impl OD {
     fn modes(&self) -> Vec<String> {
         self.inner.labels.mode.clone()
     }
+    /// Write the travel data as it is held to a file, with a line of text to say what it
+    /// was made from. `OD.load` reads it back without building anything again, so data
+    /// that takes minutes to prepare is prepared once.
+    #[pyo3(signature = (path, built_from=""))]
+    fn save(&self, py: Python<'_>, path: &str, built_from: &str) -> PyResult<()> {
+        let inner = &self.inner;
+        py.detach(|| inner.save(path, built_from)).map_err(err)
+    }
+    /// Travel data read from a file written by `save`: the same names, forms and values.
+    #[staticmethod]
+    fn load(py: Python<'_>, path: &str) -> PyResult<OD> {
+        let (inner, _) = py.detach(|| PamOD::load(path)).map_err(err)?;
+        Ok(OD { inner })
+    }
+    /// The line of text a file written by `save` was saved with, without reading the data:
+    /// for checking that a file is the one a run expects.
+    #[staticmethod]
+    fn built_from(path: &str) -> PyResult<String> {
+        PamOD::built_from(path).map_err(err)
+    }
     /// The memory held, counted in 64 bit values.
     #[getter]
     fn stored_values(&self) -> usize {

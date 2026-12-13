@@ -317,6 +317,38 @@ def test_choice_model_on_a_population_from_tables():
     assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
     assert modes[0] == "car" and modes[2] == "car"
 
+def test_travel_data_saved_and_loaded():
+    import math
+    n = 60
+    names = [f"z{i}" for i in range(n)]
+    where = [((i % 10) * 2.0, (i // 10) * 3.0) for i in range(n)]
+    distance = [math.dist(a, b) for a in where for b in where]
+    time = [4 + 1.2 * d for d in distance]
+    od = pam.OD(["time", "near", "total", "unused"], names, names, ["car", "bus"])
+    od.set_matrix("time", "car", doubles(time))
+    od.set_hierarchical("time", "bus", doubles(time), 1e-4, doubles([c for p in where for c in p]), leaf=16)
+    od.set_coded("near", "car", doubles([1.0 if d <= 6 else 0.0 for d in distance]))
+    od.set_by_destination("total", "car", doubles(range(n)))
+    od.set("time", "z1", "z2", "bus", 50.0)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "travel.pamod")
+        od.save(path, built_from="skims of 2026")
+        assert pam.OD.built_from(path) == "skims of 2026"
+        loaded = pam.OD.load(path)
+        assert os.path.getsize(path) < od.stored_bytes * 1.1 + 100_000
+        try:
+            pam.OD.load(os.path.join(d, "missing.pamod"))
+            raise AssertionError("a file that is not there should be an error")
+        except (OSError, ValueError):
+            pass
+    assert (loaded.measures, loaded.origins, loaded.destinations, loaded.modes) == (
+        od.measures, od.origins, od.destinations, od.modes)
+    assert loaded.stored_bytes == od.stored_bytes
+    for measure, mode in (("time", "car"), ("time", "bus"), ("near", "car"), ("total", "car")):
+        assert loaded.form(measure, mode) == od.form(measure, mode)
+        assert loaded.matrix(measure, mode) == od.matrix(measure, mode)
+    assert loaded.form("unused", "car") == od.form("unused", "car") and loaded.get("time", "z1", "z2", "bus") == 50.0
+
 def test_draws_by_person_do_not_depend_on_who_else_is_modelled():
     from array import array
     people = 40

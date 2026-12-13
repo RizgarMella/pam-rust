@@ -599,6 +599,31 @@ seed. Checked from Python: the choices are the same whole, batched on two
 threads, in reverse order and for a part of the population, and drawing in
 order is shown not to have that property.
 
+### Travel data kept in a file
+
+Travel data is given to an `OD` a matrix at a time, and a hierarchical
+matrix is worked out from the matrix in full, which takes time and, while
+it is done, the memory of the matrix in full. Every run on the same data
+did that again.
+
+`OD::save(path, built_from)` writes a dataset as it is held: the names,
+and every matrix in the form it was given in. `OD::load(path)` reads it
+back, the same to the last bit, without building anything, so the time is
+that of reading the bytes and the memory is what the dataset holds. The
+file is about the size of `stored_bytes`. `built_from` is a line of text
+kept in the file to say what it was made from, and `OD::built_from(path)`
+reads it without the data, so that a run can refuse a file that is not
+the one it expects. From Python: `od.save(path, built_from=...)`,
+`OD.load(path)`, `OD.built_from(path)`.
+
+The layout is this crate's own (a mark and a version, counts and
+little-endian numbers) and is read only by it. A file that is cut short,
+is something else, or is from a later version is an error that says so;
+a count that is wrong is never a request for that much memory. Checked:
+a dataset with every form, a matrix not given and values changed after
+building is the same when loaded, in forms, values and bytes held; a
+loaded dataset saved again is the same bytes; cut files are refused.
+
 ## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a
