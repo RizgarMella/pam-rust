@@ -19,6 +19,8 @@ differ it is listed, with the reason, in [docs/CHANGES.md](docs/CHANGES.md).
 
 - [docs/GUIDE.md](docs/GUIDE.md): what the code models, for people new to
   activity based modelling or to PAM.
+- [docs/MODELLING.md](docs/MODELLING.md): how to build a model from the parts
+  here, with a whole one in [python/examples/activity_model](python/examples/activity_model).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code is built and why.
 - [docs/CHANGES.md](docs/CHANGES.md): what each version changed.
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md): memory and speed against the

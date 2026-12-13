@@ -317,6 +317,222 @@ def test_choice_model_on_a_population_from_tables():
     assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
     assert modes[0] == "car" and modes[2] == "car"
 
+def test_the_example_model_runs_and_repeats():
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples", "activity_model", "run.py")
+    spec = importlib.util.spec_from_file_location("activity_model_run", path)
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        first, again = example.run(a), example.run(b)
+        assert os.path.exists(os.path.join(a, "plans.xml"))
+        on_four = example.run(b, workers=4)
+    assert first == again                                      # the same seed, the same run
+    for key in ("zones", "modes", "stops", "at_school"):       # and the same choices on four threads as on one
+        assert first[key] == on_four[key], key
+    assert first["workers"] > 0 and first["at_school"] > 0
+    assert all(zone is not None for zone in first["zones"])
+    assert first["worst_gap_after"] < first["worst_gap_before"]    # balancing brought workers towards jobs
+    stops = first["stops"]
+    assert stops["located"] > 0 and sum(stops["by_rule"]) == stops["located"]
+    assert sum(stops["by_weight"]) + stops["equally_likely"] == stops["located"]
+    assert len({z for t, z in zip(first["types"], first["zones"]) if t == "work"}) > 1
+
+def test_stops_located_by_the_rules_of_a_model():
+    # person 1: home, a shop, home. person 2: home, work, a shop on the way home.
+    table = {"pid": [1, 1, 2, 2, 2], "hid": [1, 1, 2, 2, 2], "seq": [0, 1, 0, 1, 2],
+             "hzone": ["a"] * 5, "ozone": ["a", "b", "a", "b", "a"], "dzone": ["b", "a", "b", "a", "a"],
+             "purp": ["shop", "home", "work", "shop", "home"], "mode": ["car", "car", "car", "bus", "bus"],
+             "tst": [480, 600, 480, 1020, 1100], "tet": [500, 620, 510, 1040, 1110], "freq": [1] * 5}
+    zones = ["a", "b", "c"]
+    od = pam.OD(["pull"], zones, zones, ["car", "bus"])
+    od.set_matrix("pull", "car", doubles([0, 0, 1,  0, 0, 0,  0, 0, 0]))   # by car from a: only c
+    od.set_matrix("pull", "bus", doubles([0, 0, 0,  1, 0, 0,  0, 0, 0]))   # by bus to a: only from b
+    for columns in (True, False):
+        for by_person in (False, True):
+            population = pam.Population.from_tables(table, people={"pid": [1, 2], "hid": [1, 2]}, columns=columns)
+            model = pam.StopChoice(od)
+            model.rule('previous.type == "work"', ["0 * od.pull(to: anchor.location.area, by: last_mode)",
+                                                   "od.pull(to: anchor.location.area, by: last_mode)"])
+            model.rule("true", ["od.pull(from: previous.location.area, by: mode)"])
+            assert model.measures() == ["pull"]
+            report = model.apply(population, seed=1, by_person=by_person)
+            assert report == {"located": 2, "by_rule": [1, 1], "by_weight": [1, 1], "equally_likely": 0}
+            types, at = column(population, "activities", "type"), column(population, "activities", "zone")
+            assert [z for t, z in zip(types, at) if t == "shop"] == ["c", "b"]
+            assert [z for t, z in zip(types, at) if t != "shop"] == ["a", "a", "a", "b", "a"]   # anchors stay
+            assert column(population, "legs", "to_zone")[0] == "c" and column(population, "legs", "from_zone")[1] == "c"
+    # no weight above zero anywhere: every zone equally likely, and said so; no rule for a stop: an error
+    population = pam.Population.from_tables(table, people={"pid": [1, 2], "hid": [1, 2]})
+    model = pam.StopChoice(od)
+    model.rule("true", ["0 * od.pull(from: previous.location.area, by: mode)"])
+    assert model.apply(population, seed=1)["equally_likely"] == 2
+    model = pam.StopChoice(od)                      # where the chain starts, and which stop of it this is
+    model.rule('stop_number == 1 and start.type == "work"', ["od.pull(to: anchor.location.area, by: last_mode)"])
+    model.rule("stop_number == 1 and start.type == anchor.type", ["od.pull(from: start.location.area, by: mode)"])
+    assert model.apply(population, seed=1)["by_rule"] == [1, 1]
+    model = pam.StopChoice(od)
+    model.rule('mode == "tram"', ["od.pull(from: previous.location.area, by: mode)"])
+    try:
+        model.apply(population, seed=1)
+        raise AssertionError("a stop that no rule is for should be an error")
+    except ValueError as e:
+        assert "no rule" in str(e)
+
+def test_activities_put_at_the_nearest_place_of_a_kind():
+    people = {"pid": [1, 2], "hid": [1, 2], "age": [30, 40]}
+    places = pam.Places(["young", "old", "old", "young"], [0.0, 1.0, 9.0, 8.0], [0.0, 0.0, 0.0, 0.0],
+                        zones=["a", "a", "b", "b"])
+    assert len(places) == 4 and places.kinds == ["young", "old"]
+    assert places.nearest("old", 7.0, 0.0) == 2 and places.nearest("shop", 0.0, 0.0) is None
+    scope, kind = 'activity.type == "work"', 'if(person.age < 35, "young", "old")'
+    for columns in (True, False):
+        population = pam.Population.from_tables(diary(), people=people, columns=columns)
+        try:                                                  # nobody has a home point yet
+            places.assign(population, scope, kind)
+            raise AssertionError("a person with no home point should be named")
+        except ValueError as e:
+            assert "home point" in str(e)
+        population.set_columns("people", {"home_x": doubles([7.0, 2.0]), "home_y": doubles([0.0, 0.0])})
+        assert places.assign(population, scope, kind) == 2
+        types = column(population, "activities", "type")
+        at = [(z, x, y) for t, z, x, y in zip(types, column(population, "activities", "zone"),
+                                              column(population, "activities", "x"), column(population, "activities", "y"))
+              if t == "work"]
+        assert at == [("b", 8.0, 0.0), ("a", 1.0, 0.0)]       # person 1 is young and at 7; person 2 old and at 2
+        assert column(population, "legs", "to_x")[0] == 8.0   # the legs follow
+        try:
+            places.assign(population, scope, '"depot"')
+            raise AssertionError("a kind with no place should be an error")
+        except ValueError as e:
+            assert "depot" in str(e)
+
+def test_a_choice_model_balanced_to_totals():
+    pids = list(range(1, 41))
+    rows = [(p, s) for p in pids for s in (0, 1)]
+    table = {"pid": [p for p, _ in rows], "hid": [p for p, _ in rows], "seq": [s for _, s in rows],
+             "hzone": ["a"] * len(rows), "ozone": ["a" if s == 0 else "b" for _, s in rows],
+             "dzone": ["b" if s == 0 else "a" for _, s in rows],
+             "purp": ["work" if s == 0 else "home" for _, s in rows], "mode": ["car"] * len(rows),
+             "tst": [480 if s == 0 else 1020 for _, s in rows], "tet": [510 if s == 0 else 1050 for _, s in rows],
+             "freq": [1] * len(rows)}
+    population = pam.Population.from_tables(table, people={"pid": pids, "hid": pids})
+    wanted = [10, 2, 8, 4, 6, 3, 5, 2]                         # 40 jobs: 4 destinations by 2 modes
+
+    def model(form):
+        od = pam.OD(["time", "price"], ["a", "b"], ["a", "b", "c", "d"], ["car", "bus"])
+        for mode in ("car", "bus"):
+            od.set_matrix("time", mode, doubles([1, 2, 3, 4, 4, 3, 2, 1]))
+            if form == "by destination":
+                od.set_by_destination("price", mode, doubles([0, 0, 0, 0]))
+            else:
+                od.set_matrix("price", mode, doubles([0] * 8))
+        m = pam.ChoiceMNL(population, od)
+        m.configure("-0.1 * od.time(from: person.home.area) + od.price(from: person.home.area)", 'activity.type == "work"')
+        m.set_seed(3)
+        m.set_batching(8, 2)
+        return m
+
+    for form in ("by destination", "full"):
+        m = model(form)
+        before = from_doubles(m.expected_totals(population))
+        assert abs(sum(before) - 40) < 1e-9 and max(abs(a - b) for a, b in zip(before, wanted)) > 1
+        passes = m.balance(population, "price", doubles(wanted))
+        assert len(passes) == 1 and from_doubles(passes[0][0]) == before and passes[0][1] > 0
+        after = from_doubles(m.expected_totals(population))      # everyone lives in one zone: one pass is exact
+        assert max(abs(a - b) for a, b in zip(after, wanted)) < 1e-9
+        assert m.od().form("price", "car") == form
+        m.apply(population)                                       # the choices are made with the new prices
+
+    # a sample of one in two stands for 80 jobs; a fixed price stays at zero; an offset limits the move
+    m = model("by destination")
+    passes = m.balance(population, "price", doubles([2 * w for w in wanted]), passes=3, weight=2.0, offset=1.0,
+                       fixed=("a", "car"))
+    assert len(passes) == 3 and passes[0][1] > passes[2][1]
+    assert m.od().get("price", "a", "a", "car") == 0.0 and m.od().get("price", "b", "c", "bus") != 0.0
+    assert abs(sum(from_doubles(passes[1][0])) - 80) < 1e-9
+    for refused in (lambda: m.balance(population, "price", doubles(wanted[1:])),
+                    lambda: m.balance(population, "price", doubles(wanted), weight=0.0),
+                    lambda: m.balance(population, "price", doubles([0] + wanted[1:])),
+                    lambda: m.balance(population, "fare", doubles(wanted)),
+                    lambda: m.balance(population, "price", doubles(wanted), fixed=("z", "car"))):
+        try:
+            refused()
+            raise AssertionError("should have been refused")
+        except (ValueError, KeyError, IndexError):
+            pass
+
+def test_travel_data_saved_and_loaded():
+    import math
+    n = 60
+    names = [f"z{i}" for i in range(n)]
+    where = [((i % 10) * 2.0, (i // 10) * 3.0) for i in range(n)]
+    distance = [math.dist(a, b) for a in where for b in where]
+    time = [4 + 1.2 * d for d in distance]
+    od = pam.OD(["time", "near", "total", "unused"], names, names, ["car", "bus"])
+    od.set_matrix("time", "car", doubles(time))
+    od.set_hierarchical("time", "bus", doubles(time), 1e-4, doubles([c for p in where for c in p]), leaf=16)
+    od.set_coded("near", "car", doubles([1.0 if d <= 6 else 0.0 for d in distance]))
+    od.set_by_destination("total", "car", doubles(range(n)))
+    od.set("time", "z1", "z2", "bus", 50.0)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "travel.pamod")
+        od.save(path, built_from="skims of 2026")
+        assert pam.OD.built_from(path) == "skims of 2026"
+        loaded = pam.OD.load(path)
+        assert os.path.getsize(path) < od.stored_bytes * 1.1 + 100_000
+        try:
+            pam.OD.load(os.path.join(d, "missing.pamod"))
+            raise AssertionError("a file that is not there should be an error")
+        except (OSError, ValueError):
+            pass
+    assert (loaded.measures, loaded.origins, loaded.destinations, loaded.modes) == (
+        od.measures, od.origins, od.destinations, od.modes)
+    assert loaded.stored_bytes == od.stored_bytes
+    for measure, mode in (("time", "car"), ("time", "bus"), ("near", "car"), ("total", "car")):
+        assert loaded.form(measure, mode) == od.form(measure, mode)
+        assert loaded.matrix(measure, mode) == od.matrix(measure, mode)
+    assert loaded.form("unused", "car") == od.form("unused", "car") and loaded.get("time", "z1", "z2", "bus") == 50.0
+
+def test_draws_by_person_do_not_depend_on_who_else_is_modelled():
+    from array import array
+    people = 40
+    def table(pids):
+        rows = [(p, s) for p in pids for s in (0, 1)]
+        return {"pid": [p for p, _ in rows], "hid": [p for p, _ in rows], "seq": [s for _, s in rows],
+                "hzone": ["a"] * len(rows), "ozone": ["a" if s == 0 else "b" for _, s in rows],
+                "dzone": ["b" if s == 0 else "a" for _, s in rows],
+                "purp": ["work" if s == 0 else "home" for _, s in rows], "mode": ["car"] * len(rows),
+                "tst": [480 if s == 0 else 1020 for _, s in rows], "tet": [510 if s == 0 else 1050 for _, s in rows],
+                "freq": [1] * len(rows)}
+    def choices(pids, by_person, batching=None):
+        population = pam.Population.from_tables(table(pids), people={"pid": pids, "hid": pids})
+        od = pam.OD(["time"], ["a", "b"], ["a", "b", "c", "d"], ["car", "bus"])
+        for mode in ("car", "bus"):
+            od.set_matrix("time", mode, doubles([1, 2, 3, 4, 4, 3, 2, 1]))
+        model = pam.ChoiceMNL(population, od)
+        model.configure("-0.1 * od.time(from: person.home.area)", 'activity.type == "work"')
+        model.set_seed(5)
+        model.set_draws_by_person(by_person)
+        if batching:
+            model.set_batching(*batching)
+        destinations, modes = model.selections(population)
+        held = [int(pid) for pid in column(population, "people", "pid")]   # the order the population holds them in
+        assert sorted(held) == sorted(pids)
+        return dict(zip(held, zip(array("I", destinations), array("I", modes))))
+
+    everyone = list(range(1, people + 1))
+    whole = choices(everyone, True)
+    assert len(set(whole.values())) > 2                        # the draws are not all alike
+    assert whole == choices(everyone, True)                    # a seed repeats
+    assert whole == choices(everyone, True, batching=(7, 2))   # however it is batched
+    assert whole == choices(everyone[::-1], True)              # in another order
+    part = choices(everyone[10:25], True)                      # and in parts
+    assert part == {pid: whole[pid] for pid in everyone[10:25]}
+    in_order = choices(everyone, False)
+    assert in_order == choices(everyone, False) and in_order != whole
+    assert choices(everyone[10:25], False) != {pid: in_order[pid] for pid in everyone[10:25]}
+
 def test_population_held_as_columns():
     from array import array
     people = {"pid": [1, 2], "hid": [1, 2], "age": [30, None], "region": ["North West", "London"]}

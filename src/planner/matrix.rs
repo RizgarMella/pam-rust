@@ -35,8 +35,10 @@
 //! holds the list and, for each row and column, the position in the list in
 //! 1, 2, 4, 8 or 16 bits. It is exact.
 use crate::error::{PamError, Result};
+use crate::planner::bytes;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap};
+use std::io::{self, Read, Write};
 use std::sync::Arc;
 
 /// Where a row or a column is: x and y, in any unit that is the same for all.
@@ -364,6 +366,78 @@ fn in_full(values: Vec<f64>, rows: (usize, usize), columns: (usize, usize), tole
     Block { rows, columns, held }
 }
 
+/// For each leaf of the rows, its blocks in the order of their columns; and for each leaf
+/// of the columns, its blocks in the order of their rows.
+fn blocks_of_leaves(rows: &Tree, columns: &Tree, blocks: &[Block]) -> (Vec<Vec<u32>>, Vec<Vec<u32>>) {
+    let mut of_row_leaf = vec![Vec::new(); rows.leaves];
+    let mut of_column_leaf = vec![Vec::new(); columns.leaves];
+    for (index, block) in blocks.iter().enumerate() {
+        let (first, last) = (rows.leaf_of[block.rows.0], rows.leaf_of[block.rows.1 - 1]);
+        for leaf in first..=last {
+            of_row_leaf[leaf as usize].push(index as u32);
+        }
+        let (first, last) = (columns.leaf_of[block.columns.0], columns.leaf_of[block.columns.1 - 1]);
+        for leaf in first..=last {
+            of_column_leaf[leaf as usize].push(index as u32);
+        }
+    }
+    for list in &mut of_row_leaf {
+        list.sort_by_key(|b| blocks[*b as usize].columns.0);
+    }
+    for list in &mut of_column_leaf {
+        list.sort_by_key(|b| blocks[*b as usize].rows.0);
+    }
+    (of_row_leaf, of_column_leaf)
+}
+
+fn put_tree<W: Write>(w: &mut W, tree: &Tree) -> io::Result<()> {
+    bytes::put_u32s(w, &tree.order)?;
+    bytes::put_u32s(w, &tree.place)?;
+    bytes::put_u32s(w, &tree.leaf_of)?;
+    bytes::put_len(w, tree.leaves)?;
+    bytes::put_len(w, tree.nodes.len())?;
+    for node in &tree.nodes {
+        bytes::put_len(w, node.start)?;
+        bytes::put_len(w, node.end)?;
+        for value in node.low.iter().chain(&node.high) {
+            bytes::put_f64(w, *value)?;
+        }
+        // a node's two parts as their positions and one, and zero for none
+        let (first, second) = node.kids.map_or((0, 0), |(a, b)| (a + 1, b + 1));
+        bytes::put_len(w, first)?;
+        bytes::put_len(w, second)?;
+    }
+    Ok(())
+}
+
+fn get_tree<R: Read>(r: &mut R) -> io::Result<Tree> {
+    let unfit = || bytes::bad("the grouping of a hierarchical matrix does not fit together");
+    let order = bytes::get_u32s(r)?;
+    let place = bytes::get_u32s(r)?;
+    let leaf_of = bytes::get_u32s(r)?;
+    let leaves = bytes::get_len(r)?;
+    let count = bytes::get_len(r)?;
+    let size = order.len();
+    if place.len() != size || leaf_of.len() != size || leaf_of.iter().any(|leaf| *leaf as usize >= leaves) {
+        return Err(unfit());
+    }
+    let mut nodes = Vec::new();
+    for _ in 0..count {
+        let start = bytes::get_len(r)?;
+        let end = bytes::get_len(r)?;
+        let low = [bytes::get_f64(r)?, bytes::get_f64(r)?];
+        let high = [bytes::get_f64(r)?, bytes::get_f64(r)?];
+        let first = bytes::get_len(r)?;
+        let second = bytes::get_len(r)?;
+        if start > end || end > size || first > count || second > count || (first == 0) != (second == 0) {
+            return Err(unfit());
+        }
+        let kids = if first == 0 { None } else { Some((first - 1, second - 1)) };
+        nodes.push(Node { start, end, low, high, kids });
+    }
+    Ok(Tree { order, place, leaf_of, leaves, nodes })
+}
+
 /// A matrix held as a tree of blocks, each low rank or in full; see the [module](self).
 #[derive(Debug, Clone)]
 pub struct Hierarchical {
@@ -419,24 +493,7 @@ impl Hierarchical {
             })
             .collect();
         let blocks: Vec<Block> = found.into_iter().flatten().collect();
-        let mut of_row_leaf = vec![Vec::new(); rows.leaves];
-        let mut of_column_leaf = vec![Vec::new(); columns.leaves];
-        for (index, block) in blocks.iter().enumerate() {
-            let (first, last) = (rows.leaf_of[block.rows.0], rows.leaf_of[block.rows.1 - 1]);
-            for leaf in first..=last {
-                of_row_leaf[leaf as usize].push(index as u32);
-            }
-            let (first, last) = (columns.leaf_of[block.columns.0], columns.leaf_of[block.columns.1 - 1]);
-            for leaf in first..=last {
-                of_column_leaf[leaf as usize].push(index as u32);
-            }
-        }
-        for list in &mut of_row_leaf {
-            list.sort_by_key(|b| blocks[*b as usize].columns.0);
-        }
-        for list in &mut of_column_leaf {
-            list.sort_by_key(|b| blocks[*b as usize].rows.0);
-        }
+        let (of_row_leaf, of_column_leaf) = blocks_of_leaves(&rows, &columns, &blocks);
         Ok(Hierarchical {
             rows,
             columns,
@@ -446,6 +503,135 @@ impl Hierarchical {
             tolerance: options.tolerance,
             changed_columns: HashMap::new(),
             changed: BTreeMap::new(),
+        })
+    }
+    /// Write the matrix as it is held, to be read by [`Hierarchical::read`]. It is not
+    /// built again when read, so reading takes about the time of reading the bytes.
+    pub fn write<W: Write>(&self, w: &mut W) -> io::Result<()> {
+        put_tree(w, &self.rows)?;
+        put_tree(w, &self.columns)?;
+        bytes::put_f64(w, self.tolerance)?;
+        bytes::put_len(w, self.blocks.len())?;
+        for block in self.blocks.iter() {
+            for edge in [block.rows.0, block.rows.1, block.columns.0, block.columns.1] {
+                bytes::put_len(w, edge)?;
+            }
+            match &block.held {
+                Held::Full32(values) => {
+                    bytes::put_u8(w, 0)?;
+                    bytes::put_f32s(w, values)?;
+                }
+                Held::Full64(values) => {
+                    bytes::put_u8(w, 1)?;
+                    bytes::put_f64s(w, values)?;
+                }
+                Held::Low32 { rank, left, right } => {
+                    bytes::put_u8(w, 2)?;
+                    bytes::put_len(w, *rank)?;
+                    bytes::put_f32s(w, left)?;
+                    bytes::put_f32s(w, right)?;
+                }
+                Held::Low64 { rank, left, right } => {
+                    bytes::put_u8(w, 3)?;
+                    bytes::put_len(w, *rank)?;
+                    bytes::put_f64s(w, left)?;
+                    bytes::put_f64s(w, right)?;
+                }
+            }
+        }
+        // in the order of the columns, so that the same matrix is the same bytes
+        let mut columns: Vec<(u32, f64)> = self.changed_columns.iter().map(|(at, value)| (*at, *value)).collect();
+        columns.sort_by_key(|(at, _)| *at);
+        bytes::put_len(w, columns.len())?;
+        for (column, value) in columns {
+            bytes::put_len(w, column as usize)?;
+            bytes::put_f64(w, value)?;
+        }
+        bytes::put_len(w, self.changed.len())?;
+        for ((row, column), value) in &self.changed {
+            bytes::put_len(w, *row as usize)?;
+            bytes::put_len(w, *column as usize)?;
+            bytes::put_f64(w, *value)?;
+        }
+        Ok(())
+    }
+    /// Read a matrix written by [`Hierarchical::write`]. What does not fit together (a file
+    /// cut short, or not one of these) is an error.
+    pub fn read<R: Read>(r: &mut R) -> io::Result<Hierarchical> {
+        let unfit = || bytes::bad("the blocks of a hierarchical matrix do not fit together");
+        let rows = get_tree(r)?;
+        let columns = get_tree(r)?;
+        let tolerance = bytes::get_f64(r)?;
+        let (height, width) = (rows.order.len(), columns.order.len());
+        let count = bytes::get_len(r)?;
+        let mut blocks = Vec::new();
+        for _ in 0..count {
+            let mut edges = [0usize; 4];
+            for edge in &mut edges {
+                *edge = bytes::get_len(r)?;
+            }
+            let [top, bottom, left_edge, right_edge] = edges;
+            if top >= bottom || bottom > height || left_edge >= right_edge || right_edge > width {
+                return Err(unfit());
+            }
+            let (tall, wide) = (bottom - top, right_edge - left_edge);
+            let held = match bytes::get_u8(r)? {
+                0 => Held::Full32(bytes::get_f32s(r)?),
+                1 => Held::Full64(bytes::get_f64s(r)?),
+                2 => {
+                    let rank = bytes::get_len(r)?;
+                    let left = bytes::get_f32s(r)?;
+                    let right = bytes::get_f32s(r)?;
+                    Held::Low32 { rank, left, right }
+                }
+                3 => {
+                    let rank = bytes::get_len(r)?;
+                    let left = bytes::get_f64s(r)?;
+                    let right = bytes::get_f64s(r)?;
+                    Held::Low64 { rank, left, right }
+                }
+                _ => return Err(unfit()),
+            };
+            let fits = match &held {
+                Held::Full32(values) => values.len() == tall * wide,
+                Held::Full64(values) => values.len() == tall * wide,
+                Held::Low32 { rank, left, right } => {
+                    tall.checked_mul(*rank) == Some(left.len()) && wide.checked_mul(*rank) == Some(right.len())
+                }
+                Held::Low64 { rank, left, right } => {
+                    tall.checked_mul(*rank) == Some(left.len()) && wide.checked_mul(*rank) == Some(right.len())
+                }
+            };
+            if !fits {
+                return Err(unfit());
+            }
+            blocks.push(Block { rows: (top, bottom), columns: (left_edge, right_edge), held });
+        }
+        let within = |r: &mut R, size: usize| -> io::Result<u32> {
+            let at = bytes::get_len(r)?;
+            if at >= size { Err(unfit()) } else { Ok(at as u32) }
+        };
+        let mut changed_columns = HashMap::new();
+        for _ in 0..bytes::get_len(r)? {
+            let column = within(r, width)?;
+            changed_columns.insert(column, bytes::get_f64(r)?);
+        }
+        let mut changed = BTreeMap::new();
+        for _ in 0..bytes::get_len(r)? {
+            let row = within(r, height)?;
+            let column = within(r, width)?;
+            changed.insert((row, column), bytes::get_f64(r)?);
+        }
+        let (of_row_leaf, of_column_leaf) = blocks_of_leaves(&rows, &columns, &blocks);
+        Ok(Hierarchical {
+            rows,
+            columns,
+            blocks: Arc::new(blocks),
+            of_row_leaf: Arc::new(of_row_leaf),
+            of_column_leaf: Arc::new(of_column_leaf),
+            tolerance,
+            changed_columns,
+            changed,
         })
     }
     /// The number of rows.
@@ -707,6 +893,37 @@ impl Coded {
         let at = position * self.bits;
         let mask = ((1u64 << self.bits) - 1) << (at % 64);
         self.words[at / 64] = (self.words[at / 64] & !mask) | (u64::from(code) << (at % 64));
+    }
+    /// Write the matrix as it is held, to be read by [`Coded::read`].
+    pub fn write<W: Write>(&self, w: &mut W) -> io::Result<()> {
+        bytes::put_len(w, self.height)?;
+        bytes::put_len(w, self.width)?;
+        bytes::put_len(w, self.bits)?;
+        bytes::put_f64s(w, &self.values)?;
+        bytes::put_u64s(w, &self.words)
+    }
+    /// Read a matrix written by [`Coded::write`]. What does not fit together (a file cut
+    /// short, or not one of these) is an error.
+    pub fn read<R: Read>(r: &mut R) -> io::Result<Coded> {
+        let unfit = || bytes::bad("a coded matrix does not fit together");
+        let height = bytes::get_len(r)?;
+        let width = bytes::get_len(r)?;
+        let bits = bytes::get_len(r)?;
+        let values = bytes::get_f64s(r)?;
+        let words = bytes::get_u64s(r)?;
+        if ![1, 2, 4, 8, 16].contains(&bits) || values.len() > 1 << bits {
+            return Err(unfit());
+        }
+        let places = height.checked_mul(width).ok_or_else(unfit)?;
+        let needed = places.checked_mul(bits).ok_or_else(unfit)?;
+        if words.len() != needed.div_ceil(64) {
+            return Err(unfit());
+        }
+        let coded = Coded { height, width, values, bits, words };
+        if coded.values.len() < 1 << bits && (0..places).any(|place| coded.code(place) as usize >= coded.values.len()) {
+            return Err(unfit());
+        }
+        Ok(coded)
     }
     /// The number of rows.
     pub fn height(&self) -> usize {

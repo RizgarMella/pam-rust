@@ -10,9 +10,12 @@ use crate::{Population, err};
 use pam::core::{LocationSampler, SampleContext};
 use pam::error::PamError;
 use pam::geom::GeoTable;
-use pam::planner::choice_location::{ApplyModeTo, ChoiceMNL as PamChoiceMNL, ChoiceModel};
+use pam::planner::choice_location::{ApplyModeTo, Balance, ChoiceMNL as PamChoiceMNL, ChoiceModel};
+use pam::planner::expr::Expression;
 use pam::planner::matrix::HierarchicalOptions;
+use pam::planner::nearest::{Places as PamPlaces, assign_nearest};
 use pam::planner::od::{Form, Labels, OD as PamOD};
+use pam::planner::stops::{StopChoice as PamStopChoice, StopDraws};
 use pam::planner::zones::Zones;
 use pam::read::Frame;
 use pam::samplers::facility::{FacilitySampler as PamFacilitySampler, FacilitySamplerOptions};
@@ -162,6 +165,26 @@ impl OD {
     #[getter]
     fn modes(&self) -> Vec<String> {
         self.inner.labels.mode.clone()
+    }
+    /// Write the travel data as it is held to a file, with a line of text to say what it
+    /// was made from. `OD.load` reads it back without building anything again, so data
+    /// that takes minutes to prepare is prepared once.
+    #[pyo3(signature = (path, built_from=""))]
+    fn save(&self, py: Python<'_>, path: &str, built_from: &str) -> PyResult<()> {
+        let inner = &self.inner;
+        py.detach(|| inner.save(path, built_from)).map_err(err)
+    }
+    /// Travel data read from a file written by `save`: the same names, forms and values.
+    #[staticmethod]
+    fn load(py: Python<'_>, path: &str) -> PyResult<OD> {
+        let (inner, _) = py.detach(|| PamOD::load(path)).map_err(err)?;
+        Ok(OD { inner })
+    }
+    /// The line of text a file written by `save` was saved with, without reading the data:
+    /// for checking that a file is the one a run expects.
+    #[staticmethod]
+    fn built_from(path: &str) -> PyResult<String> {
+        PamOD::built_from(path).map_err(err)
     }
     /// The memory held, counted in 64 bit values.
     #[getter]
@@ -388,6 +411,14 @@ impl ChoiceMNL {
     fn set_seed(&mut self, seed: u64) {
         self.inner.set_seed(seed);
     }
+    /// Draw for each activity from a generator of its own, keyed by its household, person
+    /// and place in the plan, and not from one generator across the population. A person's
+    /// draw then depends only on the seed, the pass and the person: a population modelled
+    /// in parts, or in another order, gives what it gives whole.
+    #[pyo3(signature = (on=true))]
+    fn set_draws_by_person(&mut self, on: bool) {
+        self.inner.set_draws_by_person(on);
+    }
     /// Evaluate `batch_size` activities at a time on `workers` threads, keeping totals and
     /// choices only. The choices do not depend on either number.
     #[pyo3(signature = (batch_size=None, workers=1))]
@@ -442,6 +473,50 @@ impl ChoiceMNL {
             .map_err(err)?;
         Ok((index_bytes(py, &d), index_bytes(py, &m)))
     }
+    /// Move prices so that the totals the model expects come to the totals wanted, for
+    /// places that are limited in number (jobs, school places).
+    ///
+    /// `price` is the measure of the travel data that holds a price for each destination
+    /// by each mode, which the utility adds; `targets` the total wanted for each, 64 bit
+    /// floats, destinations by modes, as bytes. Each pass adds
+    /// `ln((wanted + offset) / (expected + offset))` to each price, where expected is the
+    /// sum of the probabilities times `weight` (one over the share, for a sample). `fixed`
+    /// names a destination and a mode whose price is put back to zero after each pass.
+    /// The choices are drawn again, with the new prices, when the model is next used.
+    /// Gives, for each pass, the totals it expected before moving the prices (as bytes)
+    /// and the most any price moved; read the prices from `od()`.
+    #[pyo3(signature = (population, price, targets, passes=1, weight=1.0, offset=0.0, fixed=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn balance(
+        &mut self,
+        py: Python<'_>,
+        population: PyRef<'_, Population>,
+        price: &str,
+        targets: &[u8],
+        passes: usize,
+        weight: f64,
+        offset: f64,
+        fixed: Option<(String, String)>,
+    ) -> PyResult<Vec<(Py<PyBytes>, f64)>> {
+        let od = &self.inner.od;
+        let alternatives = od.labels.destination_zones.len() * od.labels.mode.len();
+        let fixed = match fixed {
+            Some((d, m)) => Some((od.destination_index(&d).map_err(err)?, od.mode_index(&m).map_err(err)?)),
+            None => None,
+        };
+        let balance = Balance {
+            price: price.into(),
+            targets: floats(targets, alternatives, "balance, targets")?,
+            passes,
+            weight,
+            offset,
+            fixed,
+        };
+        let model = &mut self.inner;
+        let inner = population.inner.households();
+        let found = py.detach(|| model.balance(inner, &balance)).map_err(err)?;
+        Ok(found.iter().map(|pass| (float_bytes(py, &pass.expected), pass.largest_change)).collect())
+    }
     /// The sum over the activities in scope of the probability of each alternative: 64 bit
     /// floats, destinations by modes, as bytes.
     fn expected_totals(&mut self, py: Python<'_>, population: PyRef<'_, Population>) -> PyResult<Py<PyBytes>> {
@@ -457,6 +532,131 @@ impl ChoiceMNL {
         let set = self.inner.get_choice_set(population.inner.households()).map_err(err)?;
         let flat: Vec<f64> = set.u_choices.iter().flatten().copied().collect();
         Ok((set.u_choices.len(), float_bytes(py, &flat)))
+    }
+}
+
+/// Locates the stops between fixed places (home, work, school): a shop on the way home, a
+/// visit and back. `StopChoice(od)` takes travel data whose origins and destinations are
+/// the same zones. Each rule is a condition and a list of weights, all formulas; for each
+/// stop the first rule whose condition holds is used, and the zone is drawn with the first
+/// of its weights that is above zero for some zone. Beside what any formula can name, these
+/// can name `start` (the activity the chain starts at), `previous` (where the person comes
+/// from), `anchor` (the activity the chain ends at), `mode` (of the leg to the stop) and
+/// `last_mode` (of the leg into the anchor).
+#[pyclass(name = "StopChoice")]
+pub struct StopChoice {
+    /// The model.
+    pub inner: PamStopChoice,
+}
+
+#[pymethods]
+impl StopChoice {
+    /// A model with no rules yet, whose anchors are home, work, school and education.
+    #[new]
+    fn new(od: PyRef<'_, OD>) -> PyResult<StopChoice> {
+        Ok(StopChoice { inner: PamStopChoice::new(od.inner.clone(), None).map_err(err)? })
+    }
+    /// Add a rule: used for a stop where `when` holds and no earlier rule does. `weights`
+    /// are formulas giving a number for each zone, tried in order.
+    fn rule(&mut self, when: &str, weights: Vec<String>) -> PyResult<()> {
+        let weights: Vec<&str> = weights.iter().map(String::as_str).collect();
+        self.inner.rule(when, &weights).map_err(err)?;
+        Ok(())
+    }
+    /// The activity types that are fixed places, between which stops are located.
+    fn set_anchors(&mut self, types: Vec<String>) {
+        let types: Vec<&str> = types.iter().map(String::as_str).collect();
+        self.inner.set_anchors(&types);
+    }
+    /// The travel data measures the rules read, or None if that cannot be told.
+    fn measures(&self) -> Option<Vec<String>> {
+        self.inner.od_measures()
+    }
+    /// Locate every stop of the population. With `by_person` each person draws from a
+    /// generator of their own, so their stops depend only on the seed and on them. Gives
+    /// the number located, for each rule the stops it was used for, the stops located with
+    /// the first weight of their rule, the second and so on, and the stops for which no
+    /// weight was above zero anywhere (drawn with every zone equally likely).
+    ///
+    /// `workers` is the number of threads. More than one needs `by_person`, and gives
+    /// the result one gives: draws taken in population order cannot be shared out.
+    #[pyo3(signature = (population, seed, by_person=false, workers=1))]
+    fn apply(
+        &self,
+        py: Python<'_>,
+        mut population: PyRefMut<'_, Population>,
+        seed: u64,
+        by_person: bool,
+        workers: usize,
+    ) -> PyResult<Py<PyDict>> {
+        if workers > 1 && !by_person {
+            return Err(invalid("several workers need by_person: draws in population order cannot be shared out"));
+        }
+        let draws = if by_person { StopDraws::ByPerson } else { StopDraws::InOrder };
+        let model = &self.inner;
+        let inner = population.inner.households_mut();
+        let report = py
+            .detach(|| if workers > 1 { model.apply_on(inner, seed, workers) } else { model.apply(inner, seed, draws) })
+            .map_err(err)?;
+        let out = PyDict::new(py);
+        out.set_item("located", report.located)?;
+        out.set_item("by_rule", report.by_rule)?;
+        out.set_item("by_weight", report.by_weight)?;
+        out.set_item("equally_likely", report.equally_likely)?;
+        Ok(out.unbind())
+    }
+}
+
+/// Points, each of a kind (and in a zone, if given), for putting activities at the nearest
+/// place of a kind: the nearest school of a child's level, the nearest hospital.
+/// `Places(kinds, x, y, zones=None)` takes a list for each. Nearest is by straight line;
+/// of places equally near, the first given is taken.
+#[pyclass(name = "Places")]
+pub struct Places {
+    /// The places.
+    pub inner: PamPlaces,
+}
+
+#[pymethods]
+impl Places {
+    /// Places from the kind, x and y of each, and the zone each is in if known.
+    #[new]
+    #[pyo3(signature = (kinds, x, y, zones=None))]
+    fn new(kinds: Vec<String>, x: Vec<f64>, y: Vec<f64>, zones: Option<Vec<String>>) -> PyResult<Places> {
+        Ok(Places { inner: PamPlaces::new(&kinds, &x, &y, zones.as_deref()).map_err(err)? })
+    }
+    fn __len__(&self) -> usize {
+        self.inner.len()
+    }
+    fn __repr__(&self) -> String {
+        format!("<pam_rust.Places: {} places of kinds {:?}>", self.inner.len(), self.inner.kinds())
+    }
+    /// The kinds there are, in the order they were first given.
+    #[getter]
+    fn kinds(&self) -> Vec<String> {
+        self.inner.kinds().into_iter().map(String::from).collect()
+    }
+    /// The position, among the places given, of the nearest of a kind to a point, or None
+    /// if there is no place of the kind.
+    fn nearest(&self, kind: &str, x: f64, y: f64) -> Option<usize> {
+        self.inner.nearest(kind, x, y)
+    }
+    /// Put each activity in `scope` at the nearest place, to the person's home point, of
+    /// the kind the formula `kind` gives for it, and link the plans. Both are formulas over
+    /// the household, the person and the activity, such as `activity.type == "education"`
+    /// and `if(person.age < 11, "primary", "secondary")`. Returns the number placed. A
+    /// person in scope with no home point, or a kind with no place, is an error.
+    fn assign(
+        &self,
+        py: Python<'_>,
+        mut population: PyRefMut<'_, Population>,
+        scope: &str,
+        kind: &str,
+    ) -> PyResult<usize> {
+        let (scope, kind) = (Expression::parse(scope).map_err(err)?, Expression::parse(kind).map_err(err)?);
+        let places = &self.inner;
+        let inner = population.inner.households_mut();
+        py.detach(|| assign_nearest(inner, places, &scope, &kind)).map_err(err)
     }
 }
 
@@ -569,6 +769,8 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<OD>()?;
     m.add_class::<ChoiceMNL>()?;
     m.add_class::<FacilitySampler>()?;
+    m.add_class::<Places>()?;
+    m.add_class::<StopChoice>()?;
     m.add_function(wrap_pyfunction!(measures, m)?)?;
     Ok(())
 }

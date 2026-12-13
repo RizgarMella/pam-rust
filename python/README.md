@@ -80,11 +80,15 @@ for mode in ("car", "bus"):
 od.set_hierarchical("time", "car", times["car"].tobytes(), 0.01, xy.tobytes())
 od.set_coded("price", "bus", bands.tobytes())                   # exact, for few different values
 print(od.hierarchical_summary("time", "car"), od.stored_bytes)
+od.save("travel.pamod", built_from="skims of 2026, times within 0.01")   # prepared once ...
+od = pam.OD.load("travel.pamod")                                # ... and read back as it was held
+assert pam.OD.built_from("travel.pamod").startswith("skims of 2026")   # what a file was made from
 
 model = pam.ChoiceMNL(population, od, zone_names=zones, zones={"jobs": jobs})
 model.configure("-0.05 * od.time(from: person.home.area) + od.price(from: person.home.area)"
                 " + 0.4 * ln(zones.jobs)", 'activity.type == "work"')
 model.set_seed(1)
+model.set_draws_by_person()                        # a person's draw does not depend on who else is modelled
 model.set_batching(256, workers=8)                 # totals and choices only: little memory
 model.apply(population)                            # refused, by name, if a measure it reads is not held
 expected = numpy.frombuffer(model.expected_totals(population)).reshape(len(zones), 2)

@@ -579,6 +579,133 @@ byte for byte; and, from Python, every column, the choices of a choice
 model, the summary and the files written are the same for a population
 held either way.
 
+### Draws that belong to the person
+
+A choice model draws one number for each activity it locates. By default
+one generator runs across the activities in population order, so what an
+activity draws depends on how many come before it: take the population in
+another order, or a part of it, and everyone draws differently.
+
+`ChoiceModel::set_draws_by_person` (Python: `set_draws_by_person()`) makes
+each activity draw from a generator of its own, keyed by its household,
+person and place in the plan (`Random::keyed(seed, key)`). The draw then
+depends only on the model's seed, the pass and the activity. A population
+modelled in parts gives, person for person, what it gives modelled whole,
+so the work can be divided between processes or machines with nothing
+shared but the seed.
+
+It is off by default, and the two ways give different draws from the same
+seed. Checked from Python: the choices are the same whole, batched on two
+threads, in reverse order and for a part of the population, and drawing in
+order is shown not to have that property.
+
+### Travel data kept in a file
+
+Travel data is given to an `OD` a matrix at a time, and a hierarchical
+matrix is worked out from the matrix in full, which takes time and, while
+it is done, the memory of the matrix in full. Every run on the same data
+did that again.
+
+`OD::save(path, built_from)` writes a dataset as it is held: the names,
+and every matrix in the form it was given in. `OD::load(path)` reads it
+back, the same to the last bit, without building anything, so the time is
+that of reading the bytes and the memory is what the dataset holds. The
+file is about the size of `stored_bytes`. `built_from` is a line of text
+kept in the file to say what it was made from, and `OD::built_from(path)`
+reads it without the data, so that a run can refuse a file that is not
+the one it expects. From Python: `od.save(path, built_from=...)`,
+`OD.load(path)`, `OD.built_from(path)`.
+
+The layout is this crate's own (a mark and a version, counts and
+little-endian numbers) and is read only by it. A file that is cut short,
+is something else, or is from a later version is an error that says so;
+a count that is wrong is never a request for that much memory. Checked:
+a dataset with every form, a matrix not given and values changed after
+building is the same when loaded, in forms, values and bytes held; a
+loaded dataset saved again is the same bytes; cut files are refused.
+
+### A choice model balanced to totals
+
+Where the places to go to are limited in number (jobs, school places), a
+choice model left to itself sends too many to some and too few to others.
+The usual correction is a price for each destination and mode, added to
+the utility and moved until the totals the model expects are the totals
+wanted. That loop was left to the caller, who had to read the expected
+totals, work out the change and write the prices back between uses.
+
+`ChoiceModel::balance` does it. A `Balance` names the measure that holds
+the prices, the totals wanted, the number of passes, what each activity
+stands for (`weight`: one over the share, for a sample), an `offset` added
+to both totals before their ratio is taken, and optionally one destination
+and mode whose price stays at zero. Each pass adds
+`ln((wanted + offset) / (expected + offset))` to each price and forgets
+the choices, so the next use of the model draws with the new prices. It
+returns what each pass expected and the most any price moved. The prices
+are held in full or by destination; by destination takes one row.
+
+Nothing is chosen for the caller: the offset, the number of passes and
+whether a price is fixed are all given. A ratio with no logarithm (nothing
+wanted or nothing expected, with no offset) is an error that names the
+destination, not a price of infinity. Checked from Python: with everyone
+in one zone one pass is exact, in both forms; a weighted sample, an offset
+and a fixed price behave as described; wrong sizes and names are refused.
+
+### The nearest place of a kind
+
+Some activities are not chosen among zones: they go to the nearest place
+that will do, such as the nearest school of a child's level. `Places`
+(`planner::nearest`) holds points, each of a kind and optionally in a
+zone, and finds the nearest of a kind to a point. `assign_nearest` puts
+each activity in scope at the nearest place, to the person's home point,
+of the kind a formula gives for it, and links the plans. Scope and kind
+are formulas like any other, so which activities, and which kind for
+whom, are written down and not coded:
+
+    scope: activity.type == "education"
+    kind:  if(person.age < 11, "primary", "secondary")
+
+Nearest is by straight line. Of places equally near the first given is
+taken, so the answer does not depend on the index. A person in scope with
+no home point, or a kind with no place, is an error that names them. From
+Python: `Places(kinds, x, y, zones=None)`, `places.nearest(kind, x, y)`,
+`places.assign(population, scope, kind)`. Checked for a population held
+as objects and as columns.
+
+### Stops on the way, by the model's own rules
+
+Between the places of a day that are fixed first (home, work, school) are
+stops whose places follow from where the person comes from and goes to.
+The model for them carried over from PAM has its weights built in: one
+measure for attraction, and fixed shapes for the ratio of the two legs
+and for the detour. A model with other ideas (an impedance by purpose and
+mode, another attraction for business, a different fallback) could not be
+written with it.
+
+`planner::stops::StopChoice` locates the same stops, along the same
+chains, with weights that are formulas. A rule is a condition and a list
+of weights; for each stop the first rule whose condition holds is used,
+and the zone is drawn with the first weight in its list that is above
+zero for some zone, so that what to fall back on is written down too. If
+none is, every zone is equally likely, and the report counts how often
+each of these happened. Formulas there can name `start` (the activity the
+chain starts at), `previous` (the activity
+the person comes from), `anchor` (the activity the chain ends at), `mode`
+and `last_mode`, beside everything else. Nothing about the weights is
+built in.
+
+Draws are from one generator in population order or, with `ByPerson`,
+from a generator for each person, so that a person's stops depend only on
+the seed and on them. The model carried over from PAM is unchanged.
+From Python: `StopChoice(od)`, `rule(when, weights)`, `apply(population,
+seed, by_person=False, workers=1)`. Checked for a population held as
+objects and as columns, both ways of drawing, the fallback, and a stop no
+rule is for.
+
+With draws by person the stops can be located on several threads
+(`apply_on`), a household at a time in blocks, and the result is the one
+a single thread gives: checked on the example model, four threads
+against one. Draws in population order stay on one thread.
+
 ## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a
