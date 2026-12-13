@@ -671,6 +671,34 @@ Python: `Places(kinds, x, y, zones=None)`, `places.nearest(kind, x, y)`,
 `places.assign(population, scope, kind)`. Checked for a population held
 as objects and as columns.
 
+### Stops on the way, by the model's own rules
+
+Between the places of a day that are fixed first (home, work, school) are
+stops whose places follow from where the person comes from and goes to.
+The model for them carried over from PAM has its weights built in: one
+measure for attraction, and fixed shapes for the ratio of the two legs
+and for the detour. A model with other ideas (an impedance by purpose and
+mode, another attraction for business, a different fallback) could not be
+written with it.
+
+`planner::stops::StopChoice` locates the same stops, along the same
+chains, with weights that are formulas. A rule is a condition and a list
+of weights; for each stop the first rule whose condition holds is used,
+and the zone is drawn with the first weight in its list that is above
+zero for some zone, so that what to fall back on is written down too. If
+none is, every zone is equally likely, and the report counts how often
+each of these happened. Formulas there can name `previous` (the activity
+the person comes from), `anchor` (the activity the chain ends at), `mode`
+and `last_mode`, beside everything else. Nothing about the weights is
+built in.
+
+Draws are from one generator in population order or, with `ByPerson`,
+from a generator for each person, so that a person's stops depend only on
+the seed and on them. The model carried over from PAM is unchanged.
+From Python: `StopChoice(od)`, `rule(when, weights)`, `apply(population,
+seed, by_person=False)`. Checked for a population held as objects and as
+columns, both ways of drawing, the fallback, and a stop no rule is for.
+
 ## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a

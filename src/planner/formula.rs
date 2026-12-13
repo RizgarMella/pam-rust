@@ -22,6 +22,9 @@
 //! | `zones.jobs`, `zones["floor space"]` | a column of the zones table: one value for each zone |
 //! | `od.time(from: a)`, `od.time(to: b)`, `od.time(from: a, by: "car")` | travel data; whatever is left out is "every one" |
 //! | `mode` | the mode, in formulas written for each mode |
+//! | `previous.type`, `previous.location.area` | for a stop on the way: the activity the person comes from |
+//! | `anchor.type`, `anchor.location.area` | for a stop on the way: the activity that ends the chain |
+//! | `last_mode` | for a stop on the way: the mode of the last leg, into the anchor |
 //!
 //! An attribute that is missing is an error, so that a misspelt name is
 //! not quietly treated as zero. `default(person.age, 0)` gives a value to
@@ -496,6 +499,9 @@ impl Parser {
                     "zones" => Ok((name("zones"), Kind::Zones)),
                     "od" => Ok((name("od"), Kind::Od)),
                     "mode" => other(name("mode")),
+                    "previous" => Ok((name("previous"), Kind::Activity)),
+                    "anchor" => Ok((name("anchor"), Kind::Activity)),
+                    "last_mode" => other(name("last_mode")),
                     "true" => other(name("True")),
                     "false" => other(name("False")),
                     "none" => other(name("None")),
@@ -744,6 +750,9 @@ mod tests {
             mode: Some("car"),
             zone_columns: true,
             i: Some(2),
+            previous: None,
+            anchor: None,
+            last_mode: None,
         }
     }
 

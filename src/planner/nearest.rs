@@ -122,6 +122,9 @@ pub fn assign_nearest<P: Households + ?Sized>(
                     mode: None,
                     zone_columns: false,
                     i: Some(i),
+                    previous: None,
+                    anchor: None,
+                    last_mode: None,
                 };
                 if !scope.eval_bool(&ctx)? {
                     continue;

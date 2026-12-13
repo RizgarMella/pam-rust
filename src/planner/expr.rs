@@ -99,6 +99,12 @@ pub struct Context<'a> {
     pub zone_columns: bool,
     /// Index of the activity among the person's activities.
     pub i: Option<usize>,
+    /// The activity the person comes from, where a stop on the way is being located.
+    pub previous: Option<&'a Activity>,
+    /// The activity that ends the chain of stops, where a stop on the way is being located.
+    pub anchor: Option<&'a Activity>,
+    /// The mode of the last leg of the chain of stops, into the anchor.
+    pub last_mode: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1044,6 +1050,9 @@ fn eval<'a>(e: &Expr, ctx: &Context<'a>) -> Result<Val<'a>> {
                 "od" => ctx.od.map(Val::Od).ok_or_else(missing),
                 "zones" => ctx.zones.map(Val::Zones).ok_or_else(missing),
                 "mode" => ctx.mode.map(|m| Val::Str(m.to_string())).ok_or_else(missing),
+                "previous" => ctx.previous.map(Val::Act).ok_or_else(missing),
+                "anchor" => ctx.anchor.map(Val::Act).ok_or_else(missing),
+                "last_mode" => ctx.last_mode.map(|m| Val::Str(m.to_string())).ok_or_else(missing),
                 "pid" => ctx.person.map(|p| Val::Str(p.pid.clone())).ok_or_else(missing),
                 "hid" => ctx.hh.map(|h| Val::Str(h.hid.clone())).ok_or_else(missing),
                 "i" => ctx.i.map(|i| Val::Num(i as f64)).ok_or_else(missing),
@@ -1153,7 +1162,19 @@ pub fn to_vector(v: &Val, n: usize, allow_scalar: bool) -> Result<Vec<f64>> {
 mod tests {
     use super::*;
     fn ctx<'a>() -> Context<'a> {
-        Context { hh: None, person: None, act: None, od: None, zones: None, mode: None, zone_columns: true, i: None }
+        Context {
+            hh: None,
+            person: None,
+            act: None,
+            od: None,
+            zones: None,
+            mode: None,
+            zone_columns: true,
+            i: None,
+            previous: None,
+            anchor: None,
+            last_mode: None,
+        }
     }
     #[test]
     fn arithmetic() {

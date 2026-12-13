@@ -317,6 +317,43 @@ def test_choice_model_on_a_population_from_tables():
     assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
     assert modes[0] == "car" and modes[2] == "car"
 
+def test_stops_located_by_the_rules_of_a_model():
+    # person 1: home, a shop, home. person 2: home, work, a shop on the way home.
+    table = {"pid": [1, 1, 2, 2, 2], "hid": [1, 1, 2, 2, 2], "seq": [0, 1, 0, 1, 2],
+             "hzone": ["a"] * 5, "ozone": ["a", "b", "a", "b", "a"], "dzone": ["b", "a", "b", "a", "a"],
+             "purp": ["shop", "home", "work", "shop", "home"], "mode": ["car", "car", "car", "bus", "bus"],
+             "tst": [480, 600, 480, 1020, 1100], "tet": [500, 620, 510, 1040, 1110], "freq": [1] * 5}
+    zones = ["a", "b", "c"]
+    od = pam.OD(["pull"], zones, zones, ["car", "bus"])
+    od.set_matrix("pull", "car", doubles([0, 0, 1,  0, 0, 0,  0, 0, 0]))   # by car from a: only c
+    od.set_matrix("pull", "bus", doubles([0, 0, 0,  1, 0, 0,  0, 0, 0]))   # by bus to a: only from b
+    for columns in (True, False):
+        for by_person in (False, True):
+            population = pam.Population.from_tables(table, people={"pid": [1, 2], "hid": [1, 2]}, columns=columns)
+            model = pam.StopChoice(od)
+            model.rule('previous.type == "work"', ["0 * od.pull(to: anchor.location.area, by: last_mode)",
+                                                   "od.pull(to: anchor.location.area, by: last_mode)"])
+            model.rule("true", ["od.pull(from: previous.location.area, by: mode)"])
+            assert model.measures() == ["pull"]
+            report = model.apply(population, seed=1, by_person=by_person)
+            assert report == {"located": 2, "by_rule": [1, 1], "by_weight": [1, 1], "equally_likely": 0}
+            types, at = column(population, "activities", "type"), column(population, "activities", "zone")
+            assert [z for t, z in zip(types, at) if t == "shop"] == ["c", "b"]
+            assert [z for t, z in zip(types, at) if t != "shop"] == ["a", "a", "a", "b", "a"]   # anchors stay
+            assert column(population, "legs", "to_zone")[0] == "c" and column(population, "legs", "from_zone")[1] == "c"
+    # no weight above zero anywhere: every zone equally likely, and said so; no rule for a stop: an error
+    population = pam.Population.from_tables(table, people={"pid": [1, 2], "hid": [1, 2]})
+    model = pam.StopChoice(od)
+    model.rule("true", ["0 * od.pull(from: previous.location.area, by: mode)"])
+    assert model.apply(population, seed=1)["equally_likely"] == 2
+    model = pam.StopChoice(od)
+    model.rule('mode == "tram"', ["od.pull(from: previous.location.area, by: mode)"])
+    try:
+        model.apply(population, seed=1)
+        raise AssertionError("a stop that no rule is for should be an error")
+    except ValueError as e:
+        assert "no rule" in str(e)
+
 def test_activities_put_at_the_nearest_place_of_a_kind():
     people = {"pid": [1, 2], "hid": [1, 2], "age": [30, 40]}
     places = pam.Places(["young", "old", "old", "young"], [0.0, 1.0, 9.0, 8.0], [0.0, 0.0, 0.0, 0.0],

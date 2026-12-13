@@ -15,6 +15,7 @@ use pam::planner::expr::Expression;
 use pam::planner::matrix::HierarchicalOptions;
 use pam::planner::nearest::{Places as PamPlaces, assign_nearest};
 use pam::planner::od::{Form, Labels, OD as PamOD};
+use pam::planner::stops::{StopChoice as PamStopChoice, StopDraws};
 use pam::planner::zones::Zones;
 use pam::read::Frame;
 use pam::samplers::facility::{FacilitySampler as PamFacilitySampler, FacilitySamplerOptions};
@@ -534,6 +535,69 @@ impl ChoiceMNL {
     }
 }
 
+/// Locates the stops between fixed places (home, work, school): a shop on the way home, a
+/// visit and back. `StopChoice(od)` takes travel data whose origins and destinations are
+/// the same zones. Each rule is a condition and a list of weights, all formulas; for each
+/// stop the first rule whose condition holds is used, and the zone is drawn with the first
+/// of its weights that is above zero for some zone. Beside what any formula can name, these
+/// can name `previous` (the activity the person comes from), `anchor` (the activity the
+/// chain ends at), `mode` (of the leg to the stop) and `last_mode` (of the leg into the
+/// anchor).
+#[pyclass(name = "StopChoice")]
+pub struct StopChoice {
+    /// The model.
+    pub inner: PamStopChoice,
+}
+
+#[pymethods]
+impl StopChoice {
+    /// A model with no rules yet, whose anchors are home, work, school and education.
+    #[new]
+    fn new(od: PyRef<'_, OD>) -> PyResult<StopChoice> {
+        Ok(StopChoice { inner: PamStopChoice::new(od.inner.clone(), None).map_err(err)? })
+    }
+    /// Add a rule: used for a stop where `when` holds and no earlier rule does. `weights`
+    /// are formulas giving a number for each zone, tried in order.
+    fn rule(&mut self, when: &str, weights: Vec<String>) -> PyResult<()> {
+        let weights: Vec<&str> = weights.iter().map(String::as_str).collect();
+        self.inner.rule(when, &weights).map_err(err)?;
+        Ok(())
+    }
+    /// The activity types that are fixed places, between which stops are located.
+    fn set_anchors(&mut self, types: Vec<String>) {
+        let types: Vec<&str> = types.iter().map(String::as_str).collect();
+        self.inner.set_anchors(&types);
+    }
+    /// The travel data measures the rules read, or None if that cannot be told.
+    fn measures(&self) -> Option<Vec<String>> {
+        self.inner.od_measures()
+    }
+    /// Locate every stop of the population. With `by_person` each person draws from a
+    /// generator of their own, so their stops depend only on the seed and on them. Gives
+    /// the number located, for each rule the stops it was used for, the stops located with
+    /// the first weight of their rule, the second and so on, and the stops for which no
+    /// weight was above zero anywhere (drawn with every zone equally likely).
+    #[pyo3(signature = (population, seed, by_person=false))]
+    fn apply(
+        &self,
+        py: Python<'_>,
+        mut population: PyRefMut<'_, Population>,
+        seed: u64,
+        by_person: bool,
+    ) -> PyResult<Py<PyDict>> {
+        let draws = if by_person { StopDraws::ByPerson } else { StopDraws::InOrder };
+        let model = &self.inner;
+        let inner = population.inner.households_mut();
+        let report = py.detach(|| model.apply(inner, seed, draws)).map_err(err)?;
+        let out = PyDict::new(py);
+        out.set_item("located", report.located)?;
+        out.set_item("by_rule", report.by_rule)?;
+        out.set_item("by_weight", report.by_weight)?;
+        out.set_item("equally_likely", report.equally_likely)?;
+        Ok(out.unbind())
+    }
+}
+
 /// Points, each of a kind (and in a zone, if given), for putting activities at the nearest
 /// place of a kind: the nearest school of a child's level, the nearest hospital.
 /// `Places(kinds, x, y, zones=None)` takes a list for each. Nearest is by straight line;
@@ -697,6 +761,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ChoiceMNL>()?;
     m.add_class::<FacilitySampler>()?;
     m.add_class::<Places>()?;
+    m.add_class::<StopChoice>()?;
     m.add_function(wrap_pyfunction!(measures, m)?)?;
     Ok(())
 }
