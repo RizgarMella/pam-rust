@@ -139,7 +139,9 @@ pub fn assign_nearest<P: Households + ?Sized>(
                     return Err(PamError::NotFound(format!("Person '{pid}' has no home point to be nearest to")));
                 };
                 let Some(place) = places.nearest(&wanted, home.x, home.y) else {
-                    return Err(PamError::NotFound(format!("There is no place of kind '{wanted}', for person '{pid}'")));
+                    return Err(PamError::NotFound(format!(
+                        "There is no place of kind '{wanted}', for person '{pid}'"
+                    )));
                 };
                 found.push((pid.clone(), i, place));
             }
