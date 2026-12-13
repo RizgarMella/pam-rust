@@ -194,6 +194,10 @@ from: the anchor, or the stop just placed), `anchor` (where the chain
 ends), `mode` (to the stop) and `last_mode` (into the anchor). Stops
 along a chain are placed in order. (Rust: `planner::stops`.)
 
+With `by_person=True`, `workers=8` uses eight threads and gives exactly
+what one gives. Draws taken in population order cannot be shared out, so
+without `by_person` more than one worker is refused.
+
 ## 9. Points within zones
 
 ```python

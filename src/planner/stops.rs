@@ -136,13 +136,7 @@ impl StopChoice {
             Some(measures) => self.od.require(&measures)?,
             None => self.od.require_all()?,
         }
-        let widest = self.rules.iter().map(|rule| rule.weights.len()).max().unwrap_or(0);
-        let mut report = StopReport {
-            located: 0,
-            by_rule: vec![0; self.rules.len()],
-            by_weight: vec![0; widest],
-            equally_likely: 0,
-        };
+        let mut report = self.nothing_yet();
         let mut in_order = Random::seeded(seed);
         population.each_mut(&mut |_: usize, household: &mut Household| -> Result<()> {
             let mut changed: Vec<(String, Vec<(usize, PlanComponent)>)> = Vec::new();
@@ -164,6 +158,89 @@ impl StopChoice {
             }
             Ok(())
         })?;
+        Ok(report)
+    }
+
+    /// A report of nothing, with a place for each rule and each weight.
+    fn nothing_yet(&self) -> StopReport {
+        let widest = self.rules.iter().map(|rule| rule.weights.len()).max().unwrap_or(0);
+        StopReport { located: 0, by_rule: vec![0; self.rules.len()], by_weight: vec![0; widest], equally_likely: 0 }
+    }
+
+    /// As [`apply`](Self::apply) with draws by person, on `workers` threads. Each person
+    /// draws from a generator of their own and nothing a person's stops depend on is
+    /// changed by another's, so the result is that of one thread, whatever the number.
+    /// Households are worked through in blocks, so the changes held at once are those of
+    /// a block and not of the population.
+    pub fn apply_on<P: Households + ?Sized>(
+        &self,
+        population: &mut P,
+        seed: u64,
+        workers: usize,
+    ) -> Result<StopReport> {
+        use rayon::prelude::*;
+        if workers <= 1 {
+            return self.apply(population, seed, StopDraws::ByPerson);
+        }
+        match self.od_measures() {
+            Some(measures) => self.od.require(&measures)?,
+            None => self.od.require_all()?,
+        }
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .map_err(|e| PamError::InvalidValue(format!("could not start workers for stops: {e}")))?;
+        type Changed = Vec<(String, Vec<(usize, PlanComponent)>)>;
+        const BLOCK: usize = 4096;
+        let mut report = self.nothing_yet();
+        let count = population.count();
+        let mut start = 0;
+        while start < count {
+            let end = (start + BLOCK).min(count);
+            let found: Vec<Result<(Changed, StopReport)>> = {
+                let shared: &P = population;
+                pool.install(|| {
+                    (start..end)
+                        .into_par_iter()
+                        .map(|position| {
+                            let mut own = self.nothing_yet();
+                            let mut changed: Changed = Vec::new();
+                            if let Some(hh) = shared.at(position) {
+                                for (pid, person) in &hh.people {
+                                    let mut rng = Random::keyed(seed, &format!("{}/{pid}", hh.hid));
+                                    let located = self.locate(&hh, person, &mut rng, &mut own)?;
+                                    if !located.is_empty() {
+                                        changed.push((pid.clone(), located));
+                                    }
+                                }
+                            }
+                            Ok((changed, own))
+                        })
+                        .collect()
+                })
+            };
+            for (position, result) in (start..end).zip(found) {
+                let (mut changed, own) = result?;
+                report.located += own.located;
+                report.equally_likely += own.equally_likely;
+                report.by_rule.iter_mut().zip(&own.by_rule).for_each(|(all, n)| *all += n);
+                report.by_weight.iter_mut().zip(&own.by_weight).for_each(|(all, n)| *all += n);
+                if changed.is_empty() {
+                    continue;
+                }
+                population.change(position, &mut |household: &mut Household| -> Result<()> {
+                    for (pid, located) in changed.drain(..) {
+                        if let Some(person) = household.people.get_mut(&pid) {
+                            for (at, component) in located {
+                                person.plan.day[at] = component;
+                            }
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
+            start = end;
+        }
         Ok(report)
     }
 

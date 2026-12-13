@@ -696,8 +696,14 @@ Draws are from one generator in population order or, with `ByPerson`,
 from a generator for each person, so that a person's stops depend only on
 the seed and on them. The model carried over from PAM is unchanged.
 From Python: `StopChoice(od)`, `rule(when, weights)`, `apply(population,
-seed, by_person=False)`. Checked for a population held as objects and as
-columns, both ways of drawing, the fallback, and a stop no rule is for.
+seed, by_person=False, workers=1)`. Checked for a population held as
+objects and as columns, both ways of drawing, the fallback, and a stop no
+rule is for.
+
+With draws by person the stops can be located on several threads
+(`apply_on`), a household at a time in blocks, and the result is the one
+a single thread gives: checked on the example model, four threads
+against one. Draws in population order stay on one thread.
 
 ## 10. Considered and left as they are
 

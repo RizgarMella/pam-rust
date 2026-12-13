@@ -577,18 +577,33 @@ impl StopChoice {
     /// the number located, for each rule the stops it was used for, the stops located with
     /// the first weight of their rule, the second and so on, and the stops for which no
     /// weight was above zero anywhere (drawn with every zone equally likely).
-    #[pyo3(signature = (population, seed, by_person=false))]
+    ///
+    /// `workers` is the number of threads. More than one needs `by_person`, and gives
+    /// the result one gives: draws taken in population order cannot be shared out.
+    #[pyo3(signature = (population, seed, by_person=false, workers=1))]
     fn apply(
         &self,
         py: Python<'_>,
         mut population: PyRefMut<'_, Population>,
         seed: u64,
         by_person: bool,
+        workers: usize,
     ) -> PyResult<Py<PyDict>> {
+        if workers > 1 && !by_person {
+            return Err(invalid("several workers need by_person: draws in population order cannot be shared out"));
+        }
         let draws = if by_person { StopDraws::ByPerson } else { StopDraws::InOrder };
         let model = &self.inner;
         let inner = population.inner.households_mut();
-        let report = py.detach(|| model.apply(inner, seed, draws)).map_err(err)?;
+        let report = py
+            .detach(|| {
+                if workers > 1 {
+                    model.apply_on(inner, seed, workers)
+                } else {
+                    model.apply(inner, seed, draws)
+                }
+            })
+            .map_err(err)?;
         let out = PyDict::new(py);
         out.set_item("located", report.located)?;
         out.set_item("by_rule", report.by_rule)?;

@@ -326,7 +326,10 @@ def test_the_example_model_runs_and_repeats():
     with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
         first, again = example.run(a), example.run(b)
         assert os.path.exists(os.path.join(a, "plans.xml"))
+        on_four = example.run(b, workers=4)
     assert first == again                                      # the same seed, the same run
+    for key in ("zones", "modes", "stops", "at_school"):       # and the same choices on four threads as on one
+        assert first[key] == on_four[key], key
     assert first["workers"] > 0 and first["at_school"] > 0
     assert all(zone is not None for zone in first["zones"])
     assert first["worst_gap_after"] < first["worst_gap_before"]    # balancing brought workers towards jobs

@@ -35,7 +35,7 @@ def filled(text, pieces):
     return " ".join(text.split())
 
 
-def run(folder, model_file=os.path.join(HERE, "model.toml"), households=120):
+def run(folder, model_file=os.path.join(HERE, "model.toml"), households=120, workers=1):
     with open(model_file, "rb") as f:
         model = tomllib.load(f)
     seed = model["seed"]
@@ -50,6 +50,7 @@ def run(folder, model_file=os.path.join(HERE, "model.toml"), households=120):
     work.configure(" ".join(model["work"]["utility"].split()), model["work"]["scope"])
     work.set_seed(seed)
     work.set_draws_by_person()
+    work.set_batching(4, workers=workers)
     passes = work.balance(population, model["work"]["price"], data["wanted"], passes=model["work"]["passes"],
                           offset=model["work"]["offset"], fixed=(zones[0], od.modes[0]))
     work.apply(population)
@@ -87,7 +88,7 @@ def run(folder, model_file=os.path.join(HERE, "model.toml"), households=120):
     for rule in model["stops"]["rule"]:
         impedance, attraction = filled(rule["impedance"], pieces), filled(rule["attraction"], pieces)
         stops.rule(filled(rule["when"], pieces), [f"({attraction}) * ({impedance})", impedance, attraction])
-    report["stops"] = stops.apply(population, seed=seed, by_person=True)
+    report["stops"] = stops.apply(population, seed=seed, by_person=True, workers=workers)
 
     # 5. a point for everything that has none yet, and the results
     population.sample_locations(sampler, location_override=False)
