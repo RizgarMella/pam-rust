@@ -285,6 +285,8 @@ pub struct ChoiceModel {
     func_sampling: Option<SampleFn>,
     /// The generator alternatives are drawn with. See [`ChoiceModel::set_seed`].
     rng: Random,
+    /// See [`ChoiceModel::set_draws_by_person`].
+    draws_by_person: bool,
     /// True while the sampling function is the built-in weighted sampler.
     builtin_sampling: bool,
     choice_batch_size: Option<usize>,
@@ -308,6 +310,7 @@ impl ChoiceModel {
             func_probabilities: None,
             func_sampling: None,
             rng: Random::unseeded(),
+            draws_by_person: false,
             builtin_sampling: false,
             choice_batch_size: None,
             choice_workers: 1,
@@ -339,6 +342,32 @@ impl ChoiceModel {
         self.rng = Random::seeded(seed);
         self.selections = None;
         self
+    }
+    /// Draw for each activity from a generator of its own, keyed by its
+    /// household, person and place in the plan ([`Random::keyed`]).
+    ///
+    /// As it is by default, one generator runs across the activities in
+    /// population order, so what an activity draws depends on how many come
+    /// before it. With this on, it depends only on the model's seed, the
+    /// pass and the activity itself: the same person makes the same draw
+    /// whoever else is in the population and in whatever order, so a
+    /// population can be modelled in parts and give what it gives whole.
+    /// The two ways give different draws from the same seed.
+    pub fn set_draws_by_person(&mut self, on: bool) -> &mut Self {
+        self.draws_by_person = on;
+        self.selections = None;
+        self
+    }
+    /// A number from 0 up to 1 for each choice task. Each pass takes one
+    /// number from the model's generator when drawing by person, so that
+    /// later passes draw afresh, as they do when drawing in order.
+    fn draws(&mut self, idxs: &[ChoiceIdx]) -> Vec<f64> {
+        if self.draws_by_person {
+            let pass = self.rng.below(u64::MAX);
+            idxs.iter().map(|i| Random::keyed(pass, &format!("{}/{}/{}", i.hid, i.pid, i.seq)).unit()).collect()
+        } else {
+            idxs.iter().map(|_| self.rng.unit()).collect()
+        }
     }
     /// Set the function turning a row of utilities into probabilities.
     pub fn set_func_probabilities(&mut self, f: impl Fn(&[f64]) -> Vec<f64> + Send + Sync + 'static) -> &mut Self {
@@ -483,8 +512,9 @@ impl ChoiceModel {
             }
             let choice_set = self.get_choice_set(population)?;
             let probabilities: Vec<Vec<f64>> = choice_set.u_choices.iter().map(|r| func_p(r)).collect();
+            let uniforms = self.draws(&choice_set.idxs);
             let pick = self.func_sampling.as_ref().unwrap();
-            let sampled: Vec<usize> = probabilities.iter().map(|r| pick(r, self.rng.unit())).collect();
+            let sampled: Vec<usize> = probabilities.iter().zip(&uniforms).map(|(r, u)| pick(r, *u)).collect();
             let selections = sampled.iter().map(|i| choice_set.choice_labels[*i].clone()).collect();
             self.selections = Some(SelectionSet { choice_set, probabilities, selections, batched_totals: None });
         }
@@ -557,9 +587,9 @@ impl ChoiceModel {
             }
             Ok(())
         })?;
-        // one draw per task in population order, so that a task keeps its
-        // draw however the tasks are batched
-        let uniforms: Vec<f64> = idxs.iter().map(|_| self.rng.unit()).collect();
+        // one draw per task, made before the batches, so that a task keeps
+        // its draw however the tasks are batched
+        let uniforms = self.draws(&idxs);
         let mut batches: Vec<Vec<usize>> = Vec::new();
         for rows in groups.into_values() {
             match batches.last_mut() {

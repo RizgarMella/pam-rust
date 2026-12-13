@@ -317,6 +317,43 @@ def test_choice_model_on_a_population_from_tables():
     assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
     assert modes[0] == "car" and modes[2] == "car"
 
+def test_draws_by_person_do_not_depend_on_who_else_is_modelled():
+    from array import array
+    people = 40
+    def table(pids):
+        rows = [(p, s) for p in pids for s in (0, 1)]
+        return {"pid": [p for p, _ in rows], "hid": [p for p, _ in rows], "seq": [s for _, s in rows],
+                "hzone": ["a"] * len(rows), "ozone": ["a" if s == 0 else "b" for _, s in rows],
+                "dzone": ["b" if s == 0 else "a" for _, s in rows],
+                "purp": ["work" if s == 0 else "home" for _, s in rows], "mode": ["car"] * len(rows),
+                "tst": [480 if s == 0 else 1020 for _, s in rows], "tet": [510 if s == 0 else 1050 for _, s in rows],
+                "freq": [1] * len(rows)}
+    def choices(pids, by_person, batching=None):
+        population = pam.Population.from_tables(table(pids), people={"pid": pids, "hid": pids})
+        od = pam.OD(["time"], ["a", "b"], ["a", "b", "c", "d"], ["car", "bus"])
+        for mode in ("car", "bus"):
+            od.set_matrix("time", mode, doubles([1, 2, 3, 4, 4, 3, 2, 1]))
+        model = pam.ChoiceMNL(population, od)
+        model.configure("-0.1 * od.time(from: person.home.area)", 'activity.type == "work"')
+        model.set_seed(5)
+        model.set_draws_by_person(by_person)
+        if batching:
+            model.set_batching(*batching)
+        destinations, modes = model.selections(population)
+        return dict(zip(pids, zip(array("I", destinations), array("I", modes))))
+
+    everyone = list(range(1, people + 1))
+    whole = choices(everyone, True)
+    assert len(set(whole.values())) > 2                        # the draws are not all alike
+    assert whole == choices(everyone, True)                    # a seed repeats
+    assert whole == choices(everyone, True, batching=(7, 2))   # however it is batched
+    assert whole == choices(everyone[::-1], True)              # in another order
+    part = choices(everyone[10:25], True)                      # and in parts
+    assert part == {pid: whole[pid] for pid in everyone[10:25]}
+    in_order = choices(everyone, False)
+    assert in_order == choices(everyone, False) and in_order != whole
+    assert choices(everyone[10:25], False) != {pid: in_order[pid] for pid in everyone[10:25]}
+
 def test_population_held_as_columns():
     from array import array
     people = {"pid": [1, 2], "hid": [1, 2], "age": [30, None], "region": ["North West", "London"]}

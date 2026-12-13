@@ -579,6 +579,26 @@ byte for byte; and, from Python, every column, the choices of a choice
 model, the summary and the files written are the same for a population
 held either way.
 
+### Draws that belong to the person
+
+A choice model draws one number for each activity it locates. By default
+one generator runs across the activities in population order, so what an
+activity draws depends on how many come before it: take the population in
+another order, or a part of it, and everyone draws differently.
+
+`ChoiceModel::set_draws_by_person` (Python: `set_draws_by_person()`) makes
+each activity draw from a generator of its own, keyed by its household,
+person and place in the plan (`Random::keyed(seed, key)`). The draw then
+depends only on the model's seed, the pass and the activity. A population
+modelled in parts gives, person for person, what it gives modelled whole,
+so the work can be divided between processes or machines with nothing
+shared but the seed.
+
+It is off by default, and the two ways give different draws from the same
+seed. Checked from Python: the choices are the same whole, batched on two
+threads, in reverse order and for a part of the population, and drawing in
+order is shown not to have that property.
+
 ## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a

@@ -388,6 +388,14 @@ impl ChoiceMNL {
     fn set_seed(&mut self, seed: u64) {
         self.inner.set_seed(seed);
     }
+    /// Draw for each activity from a generator of its own, keyed by its household, person
+    /// and place in the plan, and not from one generator across the population. A person's
+    /// draw then depends only on the seed, the pass and the person: a population modelled
+    /// in parts, or in another order, gives what it gives whole.
+    #[pyo3(signature = (on=true))]
+    fn set_draws_by_person(&mut self, on: bool) {
+        self.inner.set_draws_by_person(on);
+    }
     /// Evaluate `batch_size` activities at a time on `workers` threads, keeping totals and
     /// choices only. The choices do not depend on either number.
     #[pyo3(signature = (batch_size=None, workers=1))]

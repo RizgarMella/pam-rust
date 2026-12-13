@@ -36,6 +36,24 @@ impl Random {
         });
         Random::seeded(number)
     }
+    /// A generator for one thing among many: the same sequence every time
+    /// for a seed and a key, and unrelated sequences for different keys.
+    ///
+    /// Where each person (or household, or activity) draws from a generator
+    /// keyed by its own id, what it draws does not depend on what else is
+    /// drawn or in what order. A population can then be taken in any order,
+    /// in parts, or on several threads, and every draw stays the same.
+    pub fn keyed(seed: u64, key: &str) -> Random {
+        // FNV-1a of the key, then both numbers mixed (the finishing step of
+        // SplitMix64) so that keys or seeds that are close give seeds that are not
+        let mix = |mut z: u64| {
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+            z ^ (z >> 31)
+        };
+        let key = key.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+        Random::seeded(mix(mix(seed).wrapping_add(0x9e3779b97f4a7c15) ^ mix(key)))
+    }
     /// A number from 0 up to (not including) 1.
     pub fn unit(&mut self) -> f64 {
         self.0.random()
@@ -99,6 +117,24 @@ mod tests {
         assert_eq!(draws(7), draws(7));
         assert_ne!(draws(7), draws(8));
         assert!(draws(7).iter().all(|u| (0.0..1.0).contains(u)));
+    }
+
+    #[test]
+    fn a_seed_and_a_key_fix_the_sequence() {
+        let draws = |seed, key: &str| {
+            let mut r = Random::keyed(seed, key);
+            (0..5).map(|_| r.unit()).collect::<Vec<_>>()
+        };
+        assert_eq!(draws(7, "person 1"), draws(7, "person 1"));
+        assert_ne!(draws(7, "person 1"), draws(7, "person 2"));
+        assert_ne!(draws(7, "person 1"), draws(8, "person 1"));
+        assert_ne!(draws(7, ""), draws(8, ""));
+        // first draws for many keys are spread over 0 to 1
+        let firsts: Vec<f64> = (0..2000).map(|i| Random::keyed(1, &i.to_string()).unit()).collect();
+        let mean = firsts.iter().sum::<f64>() / firsts.len() as f64;
+        assert!((mean - 0.5).abs() < 0.03, "mean of first draws {mean}");
+        assert!(firsts.iter().filter(|u| **u < 0.1).count() > 140);
+        assert!(firsts.iter().filter(|u| **u >= 0.9).count() > 140);
     }
 
     #[test]
