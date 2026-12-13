@@ -131,12 +131,7 @@ impl StopChoice {
     }
 
     /// Locate every stop of the population, and say what was done.
-    pub fn apply<P: Households + ?Sized>(
-        &self,
-        population: &mut P,
-        seed: u64,
-        draws: StopDraws,
-    ) -> Result<StopReport> {
+    pub fn apply<P: Households + ?Sized>(&self, population: &mut P, seed: u64, draws: StopDraws) -> Result<StopReport> {
         match self.od_measures() {
             Some(measures) => self.od.require(&measures)?,
             None => self.od.require_all()?,
