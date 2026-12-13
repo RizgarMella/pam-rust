@@ -82,14 +82,14 @@ pull_business = "od.workers({out})"
 when = "{business} and {motor} and {round}"
 impedance = """exp({b_time_business} * od.time({out})
   + {b_log_business} * ln(od.time({out}) + (od.time({out}) == 0))
-  + -0.8 * ln(od.cost({out}) + (od.cost({out}) == 0)) + {open})"""
+  - 0.8 * ln(od.cost({out}) + (od.cost({out}) == 0)) + {open})"""
 attraction = "{pull_business}"
 
 [[stops.rule]]   # business by car or public transport, on the way to somewhere else
 when = "{business} and {motor}"
 impedance = """exp({b_time_business} * (od.time({out}) + od.time({back}))
   + {b_log_business} * ln(od.time({out}) + od.time({back}) + (od.time({out}) == 0))
-  + -0.8 * ln(od.cost({out}) + od.cost({back}) + (od.cost({out}) == 0)) + {open})"""
+  - 0.8 * ln(od.cost({out}) + od.cost({back}) + (od.cost({out}) == 0)) + {open})"""
 attraction = "{pull_business}"
 
 [[stops.rule]]   # anything else by car or public transport, out and back

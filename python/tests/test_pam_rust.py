@@ -317,6 +317,24 @@ def test_choice_model_on_a_population_from_tables():
     assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
     assert modes[0] == "car" and modes[2] == "car"
 
+def test_the_example_model_runs_and_repeats():
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples", "activity_model", "run.py")
+    spec = importlib.util.spec_from_file_location("activity_model_run", path)
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        first, again = example.run(a), example.run(b)
+        assert os.path.exists(os.path.join(a, "plans.xml"))
+    assert first == again                                      # the same seed, the same run
+    assert first["workers"] > 0 and first["at_school"] > 0
+    assert all(zone is not None for zone in first["zones"])
+    assert first["worst_gap_after"] < first["worst_gap_before"]    # balancing brought workers towards jobs
+    stops = first["stops"]
+    assert stops["located"] > 0 and sum(stops["by_rule"]) == stops["located"]
+    assert sum(stops["by_weight"]) + stops["equally_likely"] == stops["located"]
+    assert len({z for t, z in zip(first["types"], first["zones"]) if t == "work"}) > 1
+
 def test_stops_located_by_the_rules_of_a_model():
     # person 1: home, a shop, home. person 2: home, work, a shop on the way home.
     table = {"pid": [1, 1, 2, 2, 2], "hid": [1, 1, 2, 2, 2], "seq": [0, 1, 0, 1, 2],
