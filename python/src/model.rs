@@ -596,13 +596,7 @@ impl StopChoice {
         let model = &self.inner;
         let inner = population.inner.households_mut();
         let report = py
-            .detach(|| {
-                if workers > 1 {
-                    model.apply_on(inner, seed, workers)
-                } else {
-                    model.apply(inner, seed, draws)
-                }
-            })
+            .detach(|| if workers > 1 { model.apply_on(inner, seed, workers) } else { model.apply(inner, seed, draws) })
             .map_err(err)?;
         let out = PyDict::new(py);
         out.set_item("located", report.located)?;
