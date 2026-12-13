@@ -7,6 +7,7 @@ pub mod expr;
 pub mod formula;
 pub mod ipf;
 pub mod matrix;
+pub mod nearest;
 pub mod od;
 pub mod utils_planner;
 pub mod zones;

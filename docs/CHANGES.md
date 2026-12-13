@@ -650,6 +650,27 @@ destination, not a price of infinity. Checked from Python: with everyone
 in one zone one pass is exact, in both forms; a weighted sample, an offset
 and a fixed price behave as described; wrong sizes and names are refused.
 
+### The nearest place of a kind
+
+Some activities are not chosen among zones: they go to the nearest place
+that will do, such as the nearest school of a child's level. `Places`
+(`planner::nearest`) holds points, each of a kind and optionally in a
+zone, and finds the nearest of a kind to a point. `assign_nearest` puts
+each activity in scope at the nearest place, to the person's home point,
+of the kind a formula gives for it, and links the plans. Scope and kind
+are formulas like any other, so which activities, and which kind for
+whom, are written down and not coded:
+
+    scope: activity.type == "education"
+    kind:  if(person.age < 11, "primary", "secondary")
+
+Nearest is by straight line. Of places equally near the first given is
+taken, so the answer does not depend on the index. A person in scope with
+no home point, or a kind with no place, is an error that names them. From
+Python: `Places(kinds, x, y, zones=None)`, `places.nearest(kind, x, y)`,
+`places.assign(population, scope, kind)`. Checked for a population held
+as objects and as columns.
+
 ## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a

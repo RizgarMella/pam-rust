@@ -11,7 +11,9 @@ use pam::core::{LocationSampler, SampleContext};
 use pam::error::PamError;
 use pam::geom::GeoTable;
 use pam::planner::choice_location::{ApplyModeTo, Balance, ChoiceMNL as PamChoiceMNL, ChoiceModel};
+use pam::planner::expr::Expression;
 use pam::planner::matrix::HierarchicalOptions;
+use pam::planner::nearest::{Places as PamPlaces, assign_nearest};
 use pam::planner::od::{Form, Labels, OD as PamOD};
 use pam::planner::zones::Zones;
 use pam::read::Frame;
@@ -532,6 +534,59 @@ impl ChoiceMNL {
     }
 }
 
+/// Points, each of a kind (and in a zone, if given), for putting activities at the nearest
+/// place of a kind: the nearest school of a child's level, the nearest hospital.
+/// `Places(kinds, x, y, zones=None)` takes a list for each. Nearest is by straight line;
+/// of places equally near, the first given is taken.
+#[pyclass(name = "Places")]
+pub struct Places {
+    /// The places.
+    pub inner: PamPlaces,
+}
+
+#[pymethods]
+impl Places {
+    /// Places from the kind, x and y of each, and the zone each is in if known.
+    #[new]
+    #[pyo3(signature = (kinds, x, y, zones=None))]
+    fn new(kinds: Vec<String>, x: Vec<f64>, y: Vec<f64>, zones: Option<Vec<String>>) -> PyResult<Places> {
+        Ok(Places { inner: PamPlaces::new(&kinds, &x, &y, zones.as_deref()).map_err(err)? })
+    }
+    fn __len__(&self) -> usize {
+        self.inner.len()
+    }
+    fn __repr__(&self) -> String {
+        format!("<pam_rust.Places: {} places of kinds {:?}>", self.inner.len(), self.inner.kinds())
+    }
+    /// The kinds there are, in the order they were first given.
+    #[getter]
+    fn kinds(&self) -> Vec<String> {
+        self.inner.kinds().into_iter().map(String::from).collect()
+    }
+    /// The position, among the places given, of the nearest of a kind to a point, or None
+    /// if there is no place of the kind.
+    fn nearest(&self, kind: &str, x: f64, y: f64) -> Option<usize> {
+        self.inner.nearest(kind, x, y)
+    }
+    /// Put each activity in `scope` at the nearest place, to the person's home point, of
+    /// the kind the formula `kind` gives for it, and link the plans. Both are formulas over
+    /// the household, the person and the activity, such as `activity.type == "education"`
+    /// and `if(person.age < 11, "primary", "secondary")`. Returns the number placed. A
+    /// person in scope with no home point, or a kind with no place, is an error.
+    fn assign(
+        &self,
+        py: Python<'_>,
+        mut population: PyRefMut<'_, Population>,
+        scope: &str,
+        kind: &str,
+    ) -> PyResult<usize> {
+        let (scope, kind) = (Expression::parse(scope).map_err(err)?, Expression::parse(kind).map_err(err)?);
+        let places = &self.inner;
+        let inner = population.inner.households_mut();
+        py.detach(|| assign_nearest(inner, places, &scope, &kind)).map_err(err)
+    }
+}
+
 /// Draws a place for an activity in a zone, from the facilities of that
 /// activity type in the zone.
 #[pyclass(name = "FacilitySampler")]
@@ -641,6 +696,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<OD>()?;
     m.add_class::<ChoiceMNL>()?;
     m.add_class::<FacilitySampler>()?;
+    m.add_class::<Places>()?;
     m.add_function(wrap_pyfunction!(measures, m)?)?;
     Ok(())
 }

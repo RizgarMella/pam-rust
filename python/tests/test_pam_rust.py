@@ -317,6 +317,34 @@ def test_choice_model_on_a_population_from_tables():
     assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
     assert modes[0] == "car" and modes[2] == "car"
 
+def test_activities_put_at_the_nearest_place_of_a_kind():
+    people = {"pid": [1, 2], "hid": [1, 2], "age": [30, 40]}
+    places = pam.Places(["young", "old", "old", "young"], [0.0, 1.0, 9.0, 8.0], [0.0, 0.0, 0.0, 0.0],
+                        zones=["a", "a", "b", "b"])
+    assert len(places) == 4 and places.kinds == ["young", "old"]
+    assert places.nearest("old", 7.0, 0.0) == 2 and places.nearest("shop", 0.0, 0.0) is None
+    scope, kind = 'activity.type == "work"', 'if(person.age < 35, "young", "old")'
+    for columns in (True, False):
+        population = pam.Population.from_tables(diary(), people=people, columns=columns)
+        try:                                                  # nobody has a home point yet
+            places.assign(population, scope, kind)
+            raise AssertionError("a person with no home point should be named")
+        except ValueError as e:
+            assert "home point" in str(e)
+        population.set_columns("people", {"home_x": doubles([7.0, 2.0]), "home_y": doubles([0.0, 0.0])})
+        assert places.assign(population, scope, kind) == 2
+        types = column(population, "activities", "type")
+        at = [(z, x, y) for t, z, x, y in zip(types, column(population, "activities", "zone"),
+                                              column(population, "activities", "x"), column(population, "activities", "y"))
+              if t == "work"]
+        assert at == [("b", 8.0, 0.0), ("a", 1.0, 0.0)]       # person 1 is young and at 7; person 2 old and at 2
+        assert column(population, "legs", "to_x")[0] == 8.0   # the legs follow
+        try:
+            places.assign(population, scope, '"depot"')
+            raise AssertionError("a kind with no place should be an error")
+        except ValueError as e:
+            assert "depot" in str(e)
+
 def test_a_choice_model_balanced_to_totals():
     pids = list(range(1, 41))
     rows = [(p, s) for p in pids for s in (0, 1)]
