@@ -1,0 +1,124 @@
+# An activity based model, as formulas. run.py reads this file and applies it; town.py
+# makes a small town to apply it to. Every number here is made up for the example.
+
+seed = 1
+modes = ["car", "pt", "bike", "walk"]       # lists in formulas are in this order
+anchors = ["home", "work", "education"]     # fixed places; stops are located between them
+
+# ---- 1. Work: a zone and a mode for each worker, with jobs shared out by a price ----
+[work]
+scope = 'activity.type == "work"'
+price = "price"            # the measure balancing moves
+targets = "workers"        # the measure holding the workers wanted, by destination and mode
+passes = 5
+offset = 1.0               # price += ln((wanted + 1) / (expected + 1))
+fixed = "first"            # the first zone by the first mode keeps a price of zero
+utility = """
+  od.avail(from: person.home.area)
++ [0, -1.2, -1.0, 0.4]
++ od.price(from: person.home.area)
++ [0, 0, 0.9, 0]        * (person.gender == "male")
++ [0, 2.5, 2.0, 2.2]    * (person.licence == "no") * (person.car_available == "never")
++ [0, 0, 0, 0.3]        * (person.income == "low")
++ [0, -0.5, -1.4, -1.2] * (person.settlement == "rural")
++ [0, 1.5, 0.8, 0.6]    * (person.region == "city")
++ [0, -0.4, -1.5, -0.5] * (person.disabled == "yes")
+
++ ( [-0.05, -0.015, 0, 0]
+    + [0.01, 0, 0, 0]       * (person.married == "yes") * (person.gender == "male")
+    + [-0.02, -0.015, 0, 0] * (person.hours == "part-time")
+    + [0.002, 0.004, 0, 0]  * (person.settlement == "rural")
+    + [0.008, -0.02, 0, 0]  * (person.region == "city") )
+  * ((person.household_size / 2.3) ^ [0.1, 0, 0, 0])
+  * ((od.distance(from: person.home.area) / 20) ^ [0.6, 0.55, 0, 0])
+  * od.time(from: person.home.area)
+
++ ( [0, -0.03, 0, 0] + [0, -0.015, 0, 0] * (person.region == "city") )
+  * ((od.distance(from: person.home.area) / 20) ^ [0, -0.35, 0, 0])
+  * od.access(from: person.home.area)
+
++ [0, -0.005, 0, 0]
+  * ((od.distance(from: person.home.area) / 20) ^ [0, 1.2, 0, 0])
+  * od.wait(from: person.home.area)
+
++ ( [0, 0, -0.7, -1.5]
+    + [0, 0, 0, -0.15] * (person.married == "yes") * (person.gender == "female") * (person.children > 0)
+    + [0, 0, -0.15, 0] * (person.hours == "part-time")
+    + [0, 0, 0.2, 0]   * (person.settlement == "rural") )
+  * ((person.age / 43) ^ [0, 0, 0, 0.1])
+  * ((od.distance(from: person.home.area) ^ [1, 1, 0.65, 1.05] - 1) / [1, 1, 0.65, 1.05])
+
++ ( [-0.8, -0.8, 0, 0] + [-0.2, -0.2, 0, 0] * (person.income != "high") )
+  * ln(od.cost(from: person.home.area) + (od.cost(from: person.home.area) == 0))
+
++ [-0.6, 0, 0, 0] * ln(person.car_competition + (person.car_competition == 0))
+
++ ln(zones.jobs + (zones.jobs == 0))
+"""
+
+# ---- 2. Education: the nearest school of the level for the person's age ----
+[education]
+scope = 'activity.type == "education"'
+level = 'if(person.age < 5, "nursery", if(person.age < 11, "primary", if(person.age < 18, "secondary", "tertiary")))'
+
+# ---- 3. Stops between fixed places ----
+# A {name} in a rule is replaced by the piece of that name, pieces first.
+[stops.pieces]
+out       = "from: previous.location.area, by: mode"      # the leg to the stop
+back      = "to: anchor.location.area, by: last_mode"     # from the stop to the anchor
+open      = "od.avail({out}) + od.avail({back})"
+round     = "previous.type == anchor.type"                # out from a place and back to it
+motor     = 'mode in ["car", "pt"]'
+business  = 'activity.type == "business"'
+b_time    = 'if(mode == "car", if(activity.type == "shop", -0.025, -0.02), if(activity.type == "shop", -0.02, -0.002))'
+b_cost    = 'if(activity.type == "shop", -0.8, -0.5)'
+b_time_business = 'if(mode == "car", -0.05, -0.015)'
+b_log_business  = 'if(mode == "car", -0.15, 0)'
+b_distance      = 'if(mode == "bike", -0.45, -1.5)'
+pull          = "od.attraction({out})"
+pull_business = "od.workers({out})"
+
+[[stops.rule]]   # business by car or public transport, out and back
+when = "{business} and {motor} and {round}"
+impedance = """exp({b_time_business} * od.time({out})
+  + {b_log_business} * ln(od.time({out}) + (od.time({out}) == 0))
+  + -0.8 * ln(od.cost({out}) + (od.cost({out}) == 0)) + {open})"""
+attraction = "{pull_business}"
+
+[[stops.rule]]   # business by car or public transport, on the way to somewhere else
+when = "{business} and {motor}"
+impedance = """exp({b_time_business} * (od.time({out}) + od.time({back}))
+  + {b_log_business} * ln(od.time({out}) + od.time({back}) + (od.time({out}) == 0))
+  + -0.8 * ln(od.cost({out}) + od.cost({back}) + (od.cost({out}) == 0)) + {open})"""
+attraction = "{pull_business}"
+
+[[stops.rule]]   # anything else by car or public transport, out and back
+when = "{motor} and {round}"
+impedance = "exp({b_time} * od.time({out}) + {b_cost} * ln(od.cost({out}) + (od.cost({out}) == 0)) + {open})"
+attraction = "{pull}"
+
+[[stops.rule]]   # anything else by car or public transport, on the way
+when = "{motor}"
+impedance = """exp({b_time} * (od.time({out}) + od.time({back}))
+  + {b_cost} * ln(od.cost({out}) + od.cost({back}) + (od.cost({out}) == 0)) + {open})"""
+attraction = "{pull}"
+
+[[stops.rule]]   # business on foot or by bike, out and back
+when = "{business} and {round}"
+impedance = "exp({b_distance} * od.distance({out}) + {open})"
+attraction = "{pull_business}"
+
+[[stops.rule]]   # business on foot or by bike, on the way
+when = "{business}"
+impedance = "exp({b_distance} * (od.distance({out}) + od.distance({back})) + {open})"
+attraction = "{pull_business}"
+
+[[stops.rule]]   # anything else on foot or by bike, out and back
+when = "{round}"
+impedance = "exp({b_distance} * od.distance({out}) + {open})"
+attraction = "{pull}"
+
+[[stops.rule]]   # anything else on foot or by bike, on the way
+when = "true"
+impedance = "exp({b_distance} * (od.distance({out}) + od.distance({back})) + {open})"
+attraction = "{pull}"
