@@ -367,6 +367,10 @@ def test_stops_located_by_the_rules_of_a_model():
     model = pam.StopChoice(od)
     model.rule("true", ["0 * od.pull(from: previous.location.area, by: mode)"])
     assert model.apply(population, seed=1)["equally_likely"] == 2
+    model = pam.StopChoice(od)                      # where the chain starts, and which stop of it this is
+    model.rule('stop_number == 1 and start.type == "work"', ["od.pull(to: anchor.location.area, by: last_mode)"])
+    model.rule("stop_number == 1 and start.type == anchor.type", ["od.pull(from: start.location.area, by: mode)"])
+    assert model.apply(population, seed=1)["by_rule"] == [1, 1]
     model = pam.StopChoice(od)
     model.rule('mode == "tram"', ["od.pull(from: previous.location.area, by: mode)"])
     try:

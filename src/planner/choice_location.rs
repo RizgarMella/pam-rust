@@ -169,6 +169,7 @@ fn expr_context<'a>(c: &ChoiceContext<'a>, mode: Option<&'a str>, zone_columns: 
         previous: None,
         anchor: None,
         last_mode: None,
+        stop_number: None,
     }
 }
 

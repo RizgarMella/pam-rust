@@ -26,6 +26,7 @@
 //! | `previous.type`, `previous.location.area` | for a stop on the way: the activity the person comes from |
 //! | `anchor.type`, `anchor.location.area` | for a stop on the way: the activity that ends the chain |
 //! | `last_mode` | for a stop on the way: the mode of the last leg, into the anchor |
+//! | `stop_number` | for a stop on the way: which stop of its chain it is, from 1 |
 //!
 //! An attribute that is missing is an error, so that a misspelt name is
 //! not quietly treated as zero. `default(person.age, 0)` gives a value to
@@ -504,6 +505,7 @@ impl Parser {
                     "previous" => Ok((name("previous"), Kind::Activity)),
                     "anchor" => Ok((name("anchor"), Kind::Activity)),
                     "last_mode" => other(name("last_mode")),
+                    "stop_number" => other(name("stop_number")),
                     "true" => other(name("True")),
                     "false" => other(name("False")),
                     "none" => other(name("None")),
@@ -756,6 +758,7 @@ mod tests {
             previous: None,
             anchor: None,
             last_mode: None,
+            stop_number: None,
         }
     }
 

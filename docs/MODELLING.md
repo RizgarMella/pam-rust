@@ -192,8 +192,8 @@ each fallback happened. A stop no rule is for is an error.
 These formulas can also name `start` (the activity the chain starts at),
 `previous` (the activity the person comes from: that one, or the stop
 just placed), `anchor` (where the chain
-ends), `mode` (to the stop) and `last_mode` (into the anchor). Stops
-along a chain are placed in order. (Rust: `planner::stops`.)
+ends), `mode` (to the stop), `last_mode` (into the anchor) and `stop_number` (1
+for the first stop of a chain). Stops along a chain are placed in order. (Rust: `planner::stops`.)
 
 With `by_person=True`, `workers=8` uses eight threads and gives exactly
 what one gives. Draws taken in population order cannot be shared out, so

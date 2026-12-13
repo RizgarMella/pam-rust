@@ -21,10 +21,11 @@
 //! Each weight is a formula ([`formula`](super::formula)) that gives a
 //! number for each zone. Beside what any formula can name, it can name
 //! `start` (the activity the chain starts at), `previous` (the activity the
-//! person comes from: that one, or the stop just located), `anchor` (the activity the chain
-//! ends at), `mode` (of the leg to the stop) and `last_mode` (of the last
-//! leg, into the anchor). The zone is drawn with the first weight in the
-//! list that is above zero for some zone, so that a model can say what to
+//! person comes from: that one, or the stop just located), `anchor` (the
+//! activity the chain ends at), `mode` (of the leg to the stop), `last_mode`
+//! (of the last leg, into the anchor) and `stop_number` (1 for the first
+//! stop of the chain). The zone is drawn with the first weight in the list
+//! that is above zero for some zone, so that a model can say what to
 //! fall back on where its first choice rules everything out; if none is,
 //! every zone is equally likely. How often each was used is reported.
 //!
@@ -323,6 +324,7 @@ impl StopChoice {
             previous: Some(previous),
             anchor: Some(anchor),
             last_mode: Some(mode_of(chain.len() - 2)?),
+            stop_number: Some(from / 2 + 1),
         };
         let count = self.od.labels.destination_zones.len();
         for (r, rule) in self.rules.iter().enumerate() {

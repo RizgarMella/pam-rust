@@ -107,6 +107,8 @@ pub struct Context<'a> {
     pub anchor: Option<&'a Activity>,
     /// The mode of the last leg of the chain of stops, into the anchor.
     pub last_mode: Option<&'a str>,
+    /// Which stop of its chain is being located, from 1.
+    pub stop_number: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1056,6 +1058,7 @@ fn eval<'a>(e: &Expr, ctx: &Context<'a>) -> Result<Val<'a>> {
                 "previous" => ctx.previous.map(Val::Act).ok_or_else(missing),
                 "anchor" => ctx.anchor.map(Val::Act).ok_or_else(missing),
                 "last_mode" => ctx.last_mode.map(|m| Val::Str(m.to_string())).ok_or_else(missing),
+                "stop_number" => ctx.stop_number.map(|n| Val::Num(n as f64)).ok_or_else(missing),
                 "pid" => ctx.person.map(|p| Val::Str(p.pid.clone())).ok_or_else(missing),
                 "hid" => ctx.hh.map(|h| Val::Str(h.hid.clone())).ok_or_else(missing),
                 "i" => ctx.i.map(|i| Val::Num(i as f64)).ok_or_else(missing),
@@ -1178,6 +1181,7 @@ mod tests {
             previous: None,
             anchor: None,
             last_mode: None,
+            stop_number: None,
         }
     }
     #[test]
