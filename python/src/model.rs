@@ -540,9 +540,9 @@ impl ChoiceMNL {
 /// the same zones. Each rule is a condition and a list of weights, all formulas; for each
 /// stop the first rule whose condition holds is used, and the zone is drawn with the first
 /// of its weights that is above zero for some zone. Beside what any formula can name, these
-/// can name `previous` (the activity the person comes from), `anchor` (the activity the
-/// chain ends at), `mode` (of the leg to the stop) and `last_mode` (of the leg into the
-/// anchor).
+/// can name `start` (the activity the chain starts at), `previous` (where the person comes
+/// from), `anchor` (the activity the chain ends at), `mode` (of the leg to the stop) and
+/// `last_mode` (of the leg into the anchor).
 #[pyclass(name = "StopChoice")]
 pub struct StopChoice {
     /// The model.

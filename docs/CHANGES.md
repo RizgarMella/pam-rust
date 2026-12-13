@@ -687,7 +687,8 @@ of weights; for each stop the first rule whose condition holds is used,
 and the zone is drawn with the first weight in its list that is above
 zero for some zone, so that what to fall back on is written down too. If
 none is, every zone is equally likely, and the report counts how often
-each of these happened. Formulas there can name `previous` (the activity
+each of these happened. Formulas there can name `start` (the activity the
+chain starts at), `previous` (the activity
 the person comes from), `anchor` (the activity the chain ends at), `mode`
 and `last_mode`, beside everything else. Nothing about the weights is
 built in.

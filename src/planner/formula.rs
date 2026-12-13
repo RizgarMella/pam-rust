@@ -22,6 +22,7 @@
 //! | `zones.jobs`, `zones["floor space"]` | a column of the zones table: one value for each zone |
 //! | `od.time(from: a)`, `od.time(to: b)`, `od.time(from: a, by: "car")` | travel data; whatever is left out is "every one" |
 //! | `mode` | the mode, in formulas written for each mode |
+//! | `start.type`, `start.location.area` | for a stop on the way: the activity the chain starts at |
 //! | `previous.type`, `previous.location.area` | for a stop on the way: the activity the person comes from |
 //! | `anchor.type`, `anchor.location.area` | for a stop on the way: the activity that ends the chain |
 //! | `last_mode` | for a stop on the way: the mode of the last leg, into the anchor |
@@ -499,6 +500,7 @@ impl Parser {
                     "zones" => Ok((name("zones"), Kind::Zones)),
                     "od" => Ok((name("od"), Kind::Od)),
                     "mode" => other(name("mode")),
+                    "start" => Ok((name("start"), Kind::Activity)),
                     "previous" => Ok((name("previous"), Kind::Activity)),
                     "anchor" => Ok((name("anchor"), Kind::Activity)),
                     "last_mode" => other(name("last_mode")),
@@ -750,6 +752,7 @@ mod tests {
             mode: Some("car"),
             zone_columns: true,
             i: Some(2),
+            start: None,
             previous: None,
             anchor: None,
             last_mode: None,

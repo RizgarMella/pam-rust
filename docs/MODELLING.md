@@ -189,8 +189,9 @@ list is the model's own statement of what to fall back on. If no weight
 is, every zone is equally likely, and the report says how often that and
 each fallback happened. A stop no rule is for is an error.
 
-These formulas can also name `previous` (the activity the person comes
-from: the anchor, or the stop just placed), `anchor` (where the chain
+These formulas can also name `start` (the activity the chain starts at),
+`previous` (the activity the person comes from: that one, or the stop
+just placed), `anchor` (where the chain
 ends), `mode` (to the stop) and `last_mode` (into the anchor). Stops
 along a chain are placed in order. (Rust: `planner::stops`.)
 

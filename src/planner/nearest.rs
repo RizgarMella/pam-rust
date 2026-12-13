@@ -122,6 +122,7 @@ pub fn assign_nearest<P: Households + ?Sized>(
                     mode: None,
                     zone_columns: false,
                     i: Some(i),
+                    start: None,
                     previous: None,
                     anchor: None,
                     last_mode: None,

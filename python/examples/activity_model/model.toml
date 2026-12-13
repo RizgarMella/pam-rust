@@ -67,7 +67,7 @@ level = 'if(person.age < 5, "nursery", if(person.age < 11, "primary", if(person.
 out       = "from: previous.location.area, by: mode"      # the leg to the stop
 back      = "to: anchor.location.area, by: last_mode"     # from the stop to the anchor
 open      = "od.avail({out}) + od.avail({back})"
-round     = "previous.type == anchor.type"                # out from a place and back to it
+round     = "start.type == anchor.type"                   # a chain out from a place and back to it
 motor     = 'mode in ["car", "pt"]'
 business  = 'activity.type == "business"'
 b_time    = 'if(mode == "car", if(activity.type == "shop", -0.025, -0.02), if(activity.type == "shop", -0.02, -0.002))'

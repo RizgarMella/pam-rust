@@ -20,8 +20,8 @@
 //!
 //! Each weight is a formula ([`formula`](super::formula)) that gives a
 //! number for each zone. Beside what any formula can name, it can name
-//! `previous` (the activity the person comes from: the anchor the chain
-//! starts at, or the stop just located), `anchor` (the activity the chain
+//! `start` (the activity the chain starts at), `previous` (the activity the
+//! person comes from: that one, or the stop just located), `anchor` (the activity the chain
 //! ends at), `mode` (of the leg to the stop) and `last_mode` (of the last
 //! leg, into the anchor). The zone is drawn with the first weight in the
 //! list that is above zero for some zone, so that a model can say what to
@@ -319,6 +319,7 @@ impl StopChoice {
             mode: Some(mode_of(from + 1)?),
             zone_columns: false,
             i: None,
+            start: chain[0].as_activity(),
             previous: Some(previous),
             anchor: Some(anchor),
             last_mode: Some(mode_of(chain.len() - 2)?),
