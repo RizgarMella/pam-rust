@@ -427,7 +427,9 @@ def test_draws_by_person_do_not_depend_on_who_else_is_modelled():
         if batching:
             model.set_batching(*batching)
         destinations, modes = model.selections(population)
-        return dict(zip(pids, zip(array("I", destinations), array("I", modes))))
+        held = [int(pid) for pid in column(population, "people", "pid")]   # the order the population holds them in
+        assert sorted(held) == sorted(pids)
+        return dict(zip(held, zip(array("I", destinations), array("I", modes))))
 
     everyone = list(range(1, people + 1))
     whole = choices(everyone, True)
