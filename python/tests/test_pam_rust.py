@@ -317,6 +317,61 @@ def test_choice_model_on_a_population_from_tables():
     assert [z for t, z in zip(types, zones) if t == "work"] == ["b", "b"]
     assert modes[0] == "car" and modes[2] == "car"
 
+def test_a_choice_model_balanced_to_totals():
+    pids = list(range(1, 41))
+    rows = [(p, s) for p in pids for s in (0, 1)]
+    table = {"pid": [p for p, _ in rows], "hid": [p for p, _ in rows], "seq": [s for _, s in rows],
+             "hzone": ["a"] * len(rows), "ozone": ["a" if s == 0 else "b" for _, s in rows],
+             "dzone": ["b" if s == 0 else "a" for _, s in rows],
+             "purp": ["work" if s == 0 else "home" for _, s in rows], "mode": ["car"] * len(rows),
+             "tst": [480 if s == 0 else 1020 for _, s in rows], "tet": [510 if s == 0 else 1050 for _, s in rows],
+             "freq": [1] * len(rows)}
+    population = pam.Population.from_tables(table, people={"pid": pids, "hid": pids})
+    wanted = [10, 2, 8, 4, 6, 3, 5, 2]                         # 40 jobs: 4 destinations by 2 modes
+
+    def model(form):
+        od = pam.OD(["time", "price"], ["a", "b"], ["a", "b", "c", "d"], ["car", "bus"])
+        for mode in ("car", "bus"):
+            od.set_matrix("time", mode, doubles([1, 2, 3, 4, 4, 3, 2, 1]))
+            if form == "by destination":
+                od.set_by_destination("price", mode, doubles([0, 0, 0, 0]))
+            else:
+                od.set_matrix("price", mode, doubles([0] * 8))
+        m = pam.ChoiceMNL(population, od)
+        m.configure("-0.1 * od.time(from: person.home.area) + od.price(from: person.home.area)", 'activity.type == "work"')
+        m.set_seed(3)
+        m.set_batching(8, 2)
+        return m
+
+    for form in ("by destination", "full"):
+        m = model(form)
+        before = from_doubles(m.expected_totals(population))
+        assert abs(sum(before) - 40) < 1e-9 and max(abs(a - b) for a, b in zip(before, wanted)) > 1
+        passes = m.balance(population, "price", doubles(wanted))
+        assert len(passes) == 1 and from_doubles(passes[0][0]) == before and passes[0][1] > 0
+        after = from_doubles(m.expected_totals(population))      # everyone lives in one zone: one pass is exact
+        assert max(abs(a - b) for a, b in zip(after, wanted)) < 1e-9
+        assert m.od().form("price", "car") == form
+        m.apply(population)                                       # the choices are made with the new prices
+
+    # a sample of one in two stands for 80 jobs; a fixed price stays at zero; an offset limits the move
+    m = model("by destination")
+    passes = m.balance(population, "price", doubles([2 * w for w in wanted]), passes=3, weight=2.0, offset=1.0,
+                       fixed=("a", "car"))
+    assert len(passes) == 3 and passes[0][1] > passes[2][1]
+    assert m.od().get("price", "a", "a", "car") == 0.0 and m.od().get("price", "b", "c", "bus") != 0.0
+    assert abs(sum(from_doubles(passes[1][0])) - 80) < 1e-9
+    for refused in (lambda: m.balance(population, "price", doubles(wanted[1:])),
+                    lambda: m.balance(population, "price", doubles(wanted), weight=0.0),
+                    lambda: m.balance(population, "price", doubles([0] + wanted[1:])),
+                    lambda: m.balance(population, "fare", doubles(wanted)),
+                    lambda: m.balance(population, "price", doubles(wanted), fixed=("z", "car"))):
+        try:
+            refused()
+            raise AssertionError("should have been refused")
+        except (ValueError, KeyError, IndexError):
+            pass
+
 def test_travel_data_saved_and_loaded():
     import math
     n = 60

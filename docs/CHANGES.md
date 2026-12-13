@@ -624,6 +624,32 @@ a dataset with every form, a matrix not given and values changed after
 building is the same when loaded, in forms, values and bytes held; a
 loaded dataset saved again is the same bytes; cut files are refused.
 
+### A choice model balanced to totals
+
+Where the places to go to are limited in number (jobs, school places), a
+choice model left to itself sends too many to some and too few to others.
+The usual correction is a price for each destination and mode, added to
+the utility and moved until the totals the model expects are the totals
+wanted. That loop was left to the caller, who had to read the expected
+totals, work out the change and write the prices back between uses.
+
+`ChoiceModel::balance` does it. A `Balance` names the measure that holds
+the prices, the totals wanted, the number of passes, what each activity
+stands for (`weight`: one over the share, for a sample), an `offset` added
+to both totals before their ratio is taken, and optionally one destination
+and mode whose price stays at zero. Each pass adds
+`ln((wanted + offset) / (expected + offset))` to each price and forgets
+the choices, so the next use of the model draws with the new prices. It
+returns what each pass expected and the most any price moved. The prices
+are held in full or by destination; by destination takes one row.
+
+Nothing is chosen for the caller: the offset, the number of passes and
+whether a price is fixed are all given. A ratio with no logarithm (nothing
+wanted or nothing expected, with no offset) is an error that names the
+destination, not a price of infinity. Checked from Python: with everyone
+in one zone one pass is exact, in both forms; a weighted sample, an offset
+and a fixed price behave as described; wrong sizes and names are refused.
+
 ## 10. Considered and left as they are
 
 - **Terminal tables.** The summary's boxed table is 50 lines with a

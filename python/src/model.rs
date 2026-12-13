@@ -10,7 +10,7 @@ use crate::{Population, err};
 use pam::core::{LocationSampler, SampleContext};
 use pam::error::PamError;
 use pam::geom::GeoTable;
-use pam::planner::choice_location::{ApplyModeTo, ChoiceMNL as PamChoiceMNL, ChoiceModel};
+use pam::planner::choice_location::{ApplyModeTo, Balance, ChoiceMNL as PamChoiceMNL, ChoiceModel};
 use pam::planner::matrix::HierarchicalOptions;
 use pam::planner::od::{Form, Labels, OD as PamOD};
 use pam::planner::zones::Zones;
@@ -469,6 +469,50 @@ impl ChoiceMNL {
             })
             .map_err(err)?;
         Ok((index_bytes(py, &d), index_bytes(py, &m)))
+    }
+    /// Move prices so that the totals the model expects come to the totals wanted, for
+    /// places that are limited in number (jobs, school places).
+    ///
+    /// `price` is the measure of the travel data that holds a price for each destination
+    /// by each mode, which the utility adds; `targets` the total wanted for each, 64 bit
+    /// floats, destinations by modes, as bytes. Each pass adds
+    /// `ln((wanted + offset) / (expected + offset))` to each price, where expected is the
+    /// sum of the probabilities times `weight` (one over the share, for a sample). `fixed`
+    /// names a destination and a mode whose price is put back to zero after each pass.
+    /// The choices are drawn again, with the new prices, when the model is next used.
+    /// Gives, for each pass, the totals it expected before moving the prices (as bytes)
+    /// and the most any price moved; read the prices from `od()`.
+    #[pyo3(signature = (population, price, targets, passes=1, weight=1.0, offset=0.0, fixed=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn balance(
+        &mut self,
+        py: Python<'_>,
+        population: PyRef<'_, Population>,
+        price: &str,
+        targets: &[u8],
+        passes: usize,
+        weight: f64,
+        offset: f64,
+        fixed: Option<(String, String)>,
+    ) -> PyResult<Vec<(Py<PyBytes>, f64)>> {
+        let od = &self.inner.od;
+        let alternatives = od.labels.destination_zones.len() * od.labels.mode.len();
+        let fixed = match fixed {
+            Some((d, m)) => Some((od.destination_index(&d).map_err(err)?, od.mode_index(&m).map_err(err)?)),
+            None => None,
+        };
+        let balance = Balance {
+            price: price.into(),
+            targets: floats(targets, alternatives, "balance, targets")?,
+            passes,
+            weight,
+            offset,
+            fixed,
+        };
+        let model = &mut self.inner;
+        let inner = population.inner.households();
+        let found = py.detach(|| model.balance(inner, &balance)).map_err(err)?;
+        Ok(found.iter().map(|pass| (float_bytes(py, &pass.expected), pass.largest_change)).collect())
     }
     /// The sum over the activities in scope of the probability of each alternative: 64 bit
     /// floats, destinations by modes, as bytes.

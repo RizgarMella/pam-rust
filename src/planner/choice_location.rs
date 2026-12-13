@@ -1,6 +1,6 @@
 //! Location and mode choice models.
 use super::expr::{Context, Expression, to_vector};
-use super::od::OD;
+use super::od::{Form, OD};
 use super::utils_planner::{
     apply_mode_to_home_chain, calculate_mnl_probabilities, convert_single_anchor_roundtrip, get_act_names,
     get_first_leg_time_ratio, sample_weighted, sample_weighted_matrix, trip_chain_ranges,
@@ -255,6 +255,45 @@ impl SelectionSet {
         }
         totals
     }
+}
+
+/// How a choice model is balanced to totals; see [`ChoiceModel::balance`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Balance {
+    /// The measure of the travel data that holds a price for each destination by each
+    /// mode. The model's utility has to add it; it is held in full or by destination.
+    pub price: String,
+    /// The total wanted for each destination and mode, destinations first.
+    pub targets: Vec<f64>,
+    /// How many times the prices are moved.
+    pub passes: usize,
+    /// How many each activity in scope stands for: 1 for a whole population, and one over
+    /// the share for a sample of it. The expected totals are multiplied by it.
+    pub weight: f64,
+    /// Added to the total wanted and to the total expected before their ratio is taken,
+    /// so that a destination where nothing is expected or wanted moves by a limited
+    /// amount. Zero is the plain ratio.
+    pub offset: f64,
+    /// One destination and mode, as positions, whose price is put back to zero after
+    /// each pass and so never moves.
+    pub fixed: Option<(usize, usize)>,
+}
+
+impl Balance {
+    /// One pass towards `targets` for a whole population, with the plain ratio.
+    pub fn new(price: &str, targets: Vec<f64>) -> Balance {
+        Balance { price: price.into(), targets, passes: 1, weight: 1.0, offset: 0.0, fixed: None }
+    }
+}
+
+/// What one pass of [`ChoiceModel::balance`] found, before it moved the prices.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BalancePass {
+    /// The total expected for each destination and mode, destinations first, with the
+    /// prices as they were at the start of the pass.
+    pub expected: Vec<f64>,
+    /// The most any price was moved, up or down.
+    pub largest_change: f64,
 }
 
 type RowFn = Box<dyn Fn(&[f64]) -> Vec<f64> + Send + Sync>;
@@ -630,6 +669,94 @@ impl ChoiceModel {
             selections,
             batched_totals: Some(totals),
         })
+    }
+
+    /// Move prices so that the totals the model expects come to the totals wanted.
+    ///
+    /// Where the places to go to are limited (jobs, school places), a choice model left
+    /// to itself sends too many to some and too few to others. A price for each
+    /// destination and mode, added to the utility, corrects that: a pass works out the
+    /// total expected for each (the sum of its probability over the activities in
+    /// scope, times [`Balance::weight`]) and adds
+    /// `ln((wanted + offset) / (expected + offset))` to its price. The choices are then
+    /// forgotten, so the next pass, and the next use of the model, are made with the new
+    /// prices. With one group of people and wanted totals that add up to the number of
+    /// activities, one pass with no offset is exact; otherwise each pass comes closer.
+    ///
+    /// The prices are a measure of the model's travel data ([`Balance::price`]), which
+    /// the utility must add for them to have any effect; this does not check that it
+    /// does. Read them afterwards from [`ChoiceModel::od`]. What is returned is what each
+    /// pass found before it moved them. The draws of each pass follow on from the model's
+    /// generator, as they would for the same number of uses of the model.
+    pub fn balance<P: Households + ?Sized>(&mut self, population: &P, balance: &Balance) -> Result<Vec<BalancePass>> {
+        let v = self.od.var_index(&balance.price)?;
+        let (nd, nm) = (self.od.labels.destination_zones.len(), self.od.labels.mode.len());
+        if balance.targets.len() != nd * nm {
+            return Err(PamError::InvalidValue(format!(
+                "Balancing needs a total for each of {nd} destinations by {nm} modes, and was given {}",
+                balance.targets.len()
+            )));
+        }
+        let weight_is_right = balance.weight.is_finite() && balance.weight > 0.0;
+        let offset_is_right = balance.offset.is_finite() && balance.offset >= 0.0;
+        if !(weight_is_right && offset_is_right) {
+            return Err(PamError::InvalidValue("A balance needs a weight above 0 and an offset of 0 or more".into()));
+        }
+        if balance.fixed.is_some_and(|(d, m)| d >= nd || m >= nm) {
+            return Err(PamError::OutOfRange("The destination and mode whose price is fixed are not there".into()));
+        }
+        let mut passes = Vec::new();
+        for _ in 0..balance.passes {
+            let totals = self.selections(population)?.expected_choice_totals();
+            let expected: Vec<f64> = totals.iter().map(|t| t * balance.weight).collect();
+            let mut largest_change = 0.0f64;
+            for m in 0..nm {
+                let mut changes = Vec::with_capacity(nd);
+                for d in 0..nd {
+                    let wanted = balance.targets[d * nm + m] + balance.offset;
+                    let found = expected[d * nm + m] + balance.offset;
+                    let change = if wanted == found { 0.0 } else { (wanted / found).ln() };
+                    if !change.is_finite() {
+                        let (zone, mode) = (&self.od.labels.destination_zones[d], &self.od.labels.mode[m]);
+                        return Err(PamError::InvalidValue(format!(
+                            "Balancing '{zone}' by '{mode}': {wanted} wanted and {found} expected give no price"
+                        )));
+                    }
+                    largest_change = largest_change.max(change.abs());
+                    changes.push(change);
+                }
+                match self.od.form(v, m)? {
+                    Form::ByDestination => {
+                        let mut prices = self.od.by_destination(v, m)?.to_vec();
+                        for (price, change) in prices.iter_mut().zip(&changes) {
+                            *price += change;
+                        }
+                        self.od.set_by_destination(v, m, prices)?;
+                    }
+                    Form::Full => {
+                        let mut prices = self.od.matrix(v, m)?;
+                        for row in prices.chunks_mut(nd) {
+                            for (price, change) in row.iter_mut().zip(&changes) {
+                                *price += change;
+                            }
+                        }
+                        self.od.set_matrix(v, m, prices)?;
+                    }
+                    _ => {
+                        let (price, mode) = (&balance.price, &self.od.labels.mode[m]);
+                        return Err(PamError::InvalidValue(format!(
+                            "The prices '{price}' by '{mode}' have to be held in full or by destination to be moved"
+                        )));
+                    }
+                }
+            }
+            if let Some((d, m)) = balance.fixed {
+                self.od.set_destination(v, d, m, 0.0)?;
+            }
+            self.reset_selections();
+            passes.push(BalancePass { expected, largest_change });
+        }
+        Ok(passes)
     }
 
     /// Apply the choice model to the population in scope.
